@@ -59,6 +59,7 @@ import { usePageTitle } from "../components/usePageTitle.ts";
 import { toast } from "../components/toast.ts";
 import EmptyState from "../components/EmptyState.tsx";
 import { projectPath } from "../projects/paths.ts";
+import { atLeast, useRole } from "../projects/roles.ts";
 import { useCrumbTitle } from "../projects/projectContext.ts";
 
 type Draft = { name: string; layout: DashboardTile[]; filters: DashboardFilterDef[] };
@@ -68,6 +69,8 @@ const NO_CROSS: CrossFilter[] = [];
 
 export default function DashboardPage() {
   const dashboardId = Number(useParams().id);
+  // Viewers (Part 18) open dashboards and use filters; they don't edit.
+  const canEdit = atLeast(useRole(), "editor");
   const [search, setSearch] = useSearchParams();
 
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -477,10 +480,12 @@ export default function DashboardPage() {
               <Button onClick={refreshAll}>
                 <RefreshCw size={15} aria-hidden /> Refresh all
               </Button>
-              <Button onClick={edit}>Edit</Button>
-              <Link to={addChartPath} className="button primary pill magnetic">
-                <Plus size={17} strokeWidth={2.4} aria-hidden /> Add a chart
-              </Link>
+              {canEdit && <Button onClick={edit}>Edit</Button>}
+              {canEdit && (
+                <Link to={addChartPath} className="button primary pill magnetic">
+                  <Plus size={17} strokeWidth={2.4} aria-hidden /> Add a chart
+                </Link>
+              )}
             </>
           )}
         </div>
@@ -541,6 +546,7 @@ export default function DashboardPage() {
       )}
 
       <FilterBar
+        dashboardId={dashboardId}
         defs={filterDefs}
         values={filterValues}
         cross={crossFilters}
@@ -566,12 +572,16 @@ export default function DashboardPage() {
           ) : (
             <div className="empty-dash">
               <strong>This dashboard is empty</strong>
-              Write a query or pick a dataset, then build your first chart.
-              <div className="get-started">
-                <Link to={addChartPath} className="button primary pill magnetic">
-                  <Plus size={17} strokeWidth={2.4} aria-hidden /> Add a chart
-                </Link>
-              </div>
+              {canEdit && (
+                <>
+                  Write a query or pick a dataset, then build your first chart.
+                  <div className="get-started">
+                    <Link to={addChartPath} className="button primary pill magnetic">
+                      <Plus size={17} strokeWidth={2.4} aria-hidden /> Add a chart
+                    </Link>
+                  </div>
+                </>
+              )}
             </div>
           )
         ) : narrow && !editing ? (

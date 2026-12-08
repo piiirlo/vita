@@ -15,7 +15,8 @@ from app.datasets.checks import query_warnings
 from app.datasets.sql import parse_dataset_query
 from app.db import get_db
 from app.engines import ConnectionDetails
-from app.models import Dataset
+from app.models import Dataset, User
+from app.permissions import Role, require_role
 from app.query import QueryError
 from app.schemas.datasets import DatasetColumnOut, DatasetMetricOut, DatasetOut
 from app.schemas.query import QueryErrorOut
@@ -120,3 +121,11 @@ def dataset_out(db: Session, dataset: Dataset) -> DatasetOut:
         upload_source=upload_source(db, dataset),
         notes=dataset.notes or [],
     )
+
+
+def require_dataset_role(db: Session, user: User, dataset_id: int, need: Role) -> Role:
+    """The user's role in the dataset's project, or 404 / 403 (Part 18)."""
+    project_id = db.scalar(select(Dataset.project_id).where(Dataset.id == dataset_id))
+    if project_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset not found")
+    return require_role(db, user, project_id, need, "Dataset not found")

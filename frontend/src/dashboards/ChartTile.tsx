@@ -28,6 +28,7 @@ import TileMenu from "./TileMenu.tsx";
 import { filterLabel } from "./filters.ts";
 import { Modal, ModalActions } from "../components/ui/dialog.tsx";
 import { projectPath } from "../projects/paths.ts";
+import { atLeast, useRole } from "../projects/roles.ts";
 
 type Props = {
   tile: ChartTileSpec;
@@ -43,6 +44,8 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
   if (!ctx) throw new Error("ChartTile must be inside a dashboard");
   const { queue, datasets, refreshKey, dashboardId, cacheTtl, filters, filtersKey, onCrossSelect, onCrossClear } = ctx;
   const crossing = filters.cross?.find((f) => f.tile === tile.id);
+  // Viewers (Part 18) don't open the chart editor or see the SQL.
+  const canEdit = atLeast(useRole(), "editor");
   // The first load may use the chart-data cache; every reload after it (Refresh, Refresh all,
   // auto-refresh) asks for fresh data. A filter change may use the cache.
   const loadedOnce = useRef(false);
@@ -76,7 +79,15 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
     const refresh = loadedOnce.current && reload !== lastReload.current;
     lastReload.current = reload;
     const queued = queue.schedule(
-      () => loadTileData(tile.chart_id, datasets, controller.signal, { cacheTtl: cacheTtlRef.current, refresh }, filtersRef.current, tile.id, range),
+      () => loadTileData(
+          tile.chart_id,
+          datasets,
+          controller.signal,
+          { cacheTtl: cacheTtlRef.current, refresh, tile: { chartId: tile.chart_id, dashboardId } },
+          filtersRef.current,
+          tile.id,
+          range,
+        ),
       inViewRef.current === true,
     );
     task.current = queued;
@@ -100,7 +111,7 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
       queued.cancel();
       controller.abort();
     };
-  }, [measured, queue, datasets, tile.chart_id, tile.id, refreshKey, ownRefresh, filtersKey, range]);
+  }, [measured, queue, datasets, dashboardId, tile.chart_id, tile.id, refreshKey, ownRefresh, filtersKey, range]);
 
   useEffect(() => {
     if (inView) task.current?.setVisible(true);
@@ -171,7 +182,7 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
             <span className="sr-only">cached {relativeTime(data.main.cached_at)}</span>
           </span>
         )}
-        {!editing && !kpi && (
+        {!editing && !kpi && canEdit && (
           <Link to={projectPath(`/charts/${tile.chart_id}?dashboard=${dashboardId}`)} className="tile-open" aria-label={`Open ${name}`} title="Open the chart">
             <ArrowUpRight size={16} aria-hidden />
           </Link>
@@ -181,13 +192,13 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
             label={`Menu for ${name}`}
             items={[
               { label: "Refresh", onSelect: () => setOwnRefresh((k) => k + 1) },
-              { label: "View SQL", onSelect: () => setShowSql(true), disabled: !data },
+              ...(canEdit ? [{ label: "View SQL", onSelect: () => setShowSql(true), disabled: !data }] : []),
               {
                 label: "Download CSV",
                 disabled: !data,
                 onSelect: () => data && downloadCsv(csvFilename(name), toCsv(data.main.columns.map((c) => c.name), data.main.rows)),
               },
-              { label: "Edit chart", to: projectPath(`/charts/${tile.chart_id}?dashboard=${dashboardId}`) },
+              ...(canEdit ? [{ label: "Edit chart", to: projectPath(`/charts/${tile.chart_id}?dashboard=${dashboardId}`) }] : []),
             ]}
           />
         )}

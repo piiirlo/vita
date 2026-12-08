@@ -106,7 +106,12 @@ export type ChartDataResult = QueryResult & {
 };
 
 /** Chart-data cache options: lifetime in seconds (0 = off, null = default 10 min), refresh = skip it. */
-export type CacheOptions = { cacheTtl?: number | null; refresh?: boolean };
+export type CacheOptions = {
+  cacheTtl?: number | null;
+  refresh?: boolean;
+  /** A dashboard tile: its saved chart and dashboard (Viewers may only load those, Part 18). */
+  tile?: { chartId: number; dashboardId: number };
+};
 
 /** Where a dataset has data: MIN / MAX of a time column (ISO strings; null when it has none). */
 export type TimeExtent = { column: string; min: string | null; max: string | null };
@@ -155,6 +160,7 @@ export const fetchChartData = (
         ...(cache.cacheTtl === undefined || cache.cacheTtl === null ? {} : { cache_ttl: cache.cacheTtl }),
         ...(cache.refresh ? { refresh: true } : {}),
         ...(runId ? { run_id: runId } : {}),
+        ...(cache.tile ? { chart_id: cache.tile.chartId, dashboard_id: cache.tile.dashboardId } : {}),
       }),
       signal,
     }),

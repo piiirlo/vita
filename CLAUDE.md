@@ -3,7 +3,7 @@
 ## Project goal
 A self-hosted data visualization tool — a much simpler alternative to Apache Superset.
 Connect a database, write SQL, turn results into charts, and put charts on dashboards.
-Single user for now.
+Several users with fixed roles per project (Part 18).
 
 ## Tech stack
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.x, Alembic (migrations), Pydantic (schemas)
@@ -49,8 +49,11 @@ One part at a time, in order:
 17. **Clean-up and small features** — time cross-filter (a clicked period), time parts on bar /
     line x axes, real Stop (cancel on the database), suggested links in the schema diagram,
     flaky tests fixed at the root, npm audit *(done)*
+18. **Users, roles and sharing** — Round 1 *(done)*: Admin / normal users, fixed project roles
+    (Viewer / Editor / Owner), Users page, Members panel, every rule enforced in the backend.
+    Round 2: share a dashboard by link, activity log.
 
-**Out of scope for v1:** multi-user permissions, alerts, scheduled
+**Out of scope for v1:** configurable permissions (roles are fixed), alerts, scheduled
 reports, chart types beyond the 15 of Part 11.
 
 ## Working rules
@@ -183,6 +186,36 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     not logged; `/api/charts` CRUD, params = {query, display}). Charts → datasets FK RESTRICT.
     `tests/test_charts_mysql.py` runs only with `VITA_TEST_MYSQL_HOST` (throwaway mysql:8.4
     container on the compose network; see the file's docstring).
+  - Users and roles (Part 18): `app/permissions.py` is the one place for who may do what.
+    `users`: `is_admin`, `is_disabled`, `must_change_password` (a temporary password: new user or
+    an admin's reset; `require_user` answers 403 `{code: "password_change_required"}` everywhere
+    but /api/auth until changed), `name`, `email` (users created in the Users page log in with
+    it: username = email; login accepts either). `project_members` (project, user, role viewer /
+    editor / owner); admins act as owners everywhere without a row; a project creator becomes its
+    owner (`add_owner`); a project keeps one active owner (409). Migration 0019 made every
+    existing user an admin and owner of every project. `require_role(db, user, project, need)`:
+    not a member → 404 (as if it didn't exist), role too low → 403; `project_ids` filters lists
+    (None = admin). **Every endpoint takes `user: CurrentUser` (api/auth.py) and checks the
+    project of what it touches**; `resolve_project(..., user=, need=)` checks the target
+    project of creates (default "editor"; connections "owner"). Viewer: dashboards, charts and
+    datasets read-only (GET), time extent, nothing else (no SQL Lab, saved queries, connections,
+    dataset lists, preview, uploads). Editor: everything in the project, uses its connections.
+    Owner: + members, connections (create / edit / delete / form test), rename / delete the
+    project. `/api/users` (admins): create (temporary password), edit, disable (ends sessions),
+    reset password; never delete; an admin can't disable or demote themselves.
+    `/api/projects/{id}/members` (+ `/candidates`, PUT / DELETE `/{user_id}`): owners.
+    Viewers' data (`api/viewer_access.py`): chart-data needs `chart_id` + `dashboard_id` (a saved
+    chart on a dashboard they can see) and a query equal to the saved one or narrower (fields
+    empty or equal, dimensions a prefix, row limit lower; time range and sort free; viz = the
+    chart's, big_number, or line for a big number's trend); dashboard filters must be the
+    dashboard's own (id, kind, column) or cross filters on a column its charts group by; the
+    response's `sql` is empty. Values of a values filter need `dashboard_id` too. The Uploads
+    connection (no project) is usable by editors of any project, but SQL, dataset tables and
+    browsing only see the uploaded tables of the projects they edit (`check_uploads_sql`:
+    sqlglot tables + a denylist of functions that run SQL from text; best effort — the
+    database role itself can read every upload). Query history has `user_id`: users see their
+    own. Tests: `tests/test_permissions.py` (each role × each endpoint; the conftest user is an
+    admin).
   - Projects (Part 14): `app/api/projects.py` (`/api/projects`: list with counts, create,
     rename, `DELETE ?confirm=<exact name>` deletes everything in it and drops its uploaded
     tables (after the commit) unless another project's dataset reads them;
@@ -480,6 +513,14 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     Continue and with "Save as draft". A dashboard's "Add a chart"
     (`/dashboards/:id/add-chart`): a dataset or new SQL, then the editor with
     `?target=<id>` (first free spot). `SaveChartDialog placement` shows the fixed target.
+  - Roles in the UI (Part 18): `projects/roles.ts` `useRole()` (the project's `role` from
+    /api/projects; null while loading; outside a project admins are owners) and `atLeast`.
+    Viewers: the sidebar shows only Dashboards; no Edit / Add a chart / New dashboard, no
+    "Edit chart" / "View SQL" in tiles; Connections' Add / Edit / Delete are owners'. Tiles send
+    `tile: {chartId, dashboardId}` (CacheOptions) and the filter bar `dashboardId`.
+    `pages/UsersPage.tsx` (/users, account menu "Users" for admins), `projects/MembersPanel.tsx`
+    (owners, on the project page), `auth/ForcePasswordChange.tsx` (shown instead of the shell
+    while `must_change_password`), `auth/ProfileDialog.tsx` ("Your name").
   - App shell (`App.tsx`): login gate (`auth/`: `AuthProvider` in `AuthContext.tsx`,
     `useAuth`/`safeNext` in `auth.ts`). Any API 401 fires `UNAUTHORIZED_EVENT` (api.ts) and
     sends the user to `/login?next=…`. Routes are wrapped in an `ErrorBoundary` keyed by path.

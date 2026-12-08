@@ -502,3 +502,84 @@ a.folder-paper:hover {
     transform: translateY(10px) scale(0.97);
   }
 }
+
+/* ---------- Members panel (Part 18) and the Users page ---------- */
+.members-panel {
+  margin-top: 8px;
+}
+.members-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+}
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.member-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.member-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 720px;
+}
+.member-add select:first-child {
+  flex: 1;
+  min-width: 200px;
+}
+.role-tag {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.users-table td,
+.users-table th {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.users-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.force-password {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.force-password form {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 28px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}

@@ -9,10 +9,12 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.auth import CurrentUser
 from app.api.projects import resolve_project, same_project
 from app.dashboard_grid import GRID_COLUMNS, first_free_spot
 from app.db import get_db
-from app.models import Chart, Dashboard, DashboardChart, Dataset
+from app.models import Chart, Dashboard, DashboardChart, Dataset, User
+from app.permissions import project_ids, require_role
 from app.schemas.dashboards import (
     MAX_TILES,
     AddChartIn,
@@ -33,7 +35,10 @@ NEW_CHART_TILE_W = 12  # half the 24-column grid
 NEW_CHART_TILE_H = 16
 
 
-def _get_or_404(db: Session, dashboard_id: int) -> Dashboard:
+def _get_or_404(
+    db: Session, dashboard_id: int, user: User | None = None, need: str = "viewer"
+) -> Dashboard:
+    """With `user`: 404 / 403 unless they have at least `need` in its project."""
     dashboard = db.scalar(
         select(Dashboard)
         .where(Dashboard.id == dashboard_id)
@@ -41,6 +46,14 @@ def _get_or_404(db: Session, dashboard_id: int) -> Dashboard:
     )
     if dashboard is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Dashboard not found")
+    if user is not None:
+        require_role(
+            db,
+            user,
+            dashboard.project_id,
+            "editor" if need == "editor" else "viewer",
+            "Dashboard not found",
+        )
     return dashboard
 
 
@@ -129,10 +142,10 @@ def _set_layout(db: Session, dashboard: Dashboard, layout: list[dict[str, Any]])
             dashboard.chart_links.append(DashboardChart(chart_id=chart_id))
 
 
-def _apply(db: Session, dashboard: Dashboard, payload: DashboardIn) -> None:
+def _apply(db: Session, dashboard: Dashboard, payload: DashboardIn, user: User) -> None:
     name = payload.name.strip()
     if dashboard.project_id is None:
-        dashboard.project_id = resolve_project(db, payload.project_id)
+        dashboard.project_id = resolve_project(db, payload.project_id, user=user)
     _check_name_free(db, name, dashboard.project_id, dashboard.id)
     dashboard.name = name
     dashboard.description = (payload.description or "").strip() or None
@@ -182,12 +195,17 @@ def _commit(db: Session, name: str, project_id: int) -> None:
 @router.get("", response_model=list[DashboardListItem])
 def list_dashboards(
     db: DbSession,
+    user: CurrentUser,
     q: Annotated[str | None, Query(max_length=200)] = None,
     project_id: int | None = None,
 ) -> list[DashboardListItem]:
     stmt = select(Dashboard)
     if project_id is not None:
+        resolve_project(db, project_id, user=user, need="viewer")
         stmt = stmt.where(Dashboard.project_id == project_id)
+    allowed = project_ids(db, user)
+    if allowed is not None:
+        stmt = stmt.where(Dashboard.project_id.in_(allowed))
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(or_(Dashboard.name.ilike(pattern), Dashboard.description.ilike(pattern)))
@@ -207,31 +225,33 @@ def list_dashboards(
 
 
 @router.post("", response_model=DashboardOut, status_code=status.HTTP_201_CREATED)
-def create_dashboard(payload: DashboardIn, db: DbSession) -> DashboardOut:
+def create_dashboard(payload: DashboardIn, db: DbSession, user: CurrentUser) -> DashboardOut:
     dashboard = Dashboard()
-    _apply(db, dashboard, payload)
+    _apply(db, dashboard, payload, user)
     db.add(dashboard)
     _commit(db, dashboard.name, dashboard.project_id)
     return _out(db, _get_or_404(db, dashboard.id))
 
 
 @router.get("/{dashboard_id}", response_model=DashboardOut)
-def get_dashboard(dashboard_id: int, db: DbSession) -> DashboardOut:
-    return _out(db, _get_or_404(db, dashboard_id))
+def get_dashboard(dashboard_id: int, db: DbSession, user: CurrentUser) -> DashboardOut:
+    return _out(db, _get_or_404(db, dashboard_id, user))
 
 
 @router.put("/{dashboard_id}", response_model=DashboardOut)
-def update_dashboard(dashboard_id: int, payload: DashboardIn, db: DbSession) -> DashboardOut:
-    dashboard = _get_or_404(db, dashboard_id)
-    _apply(db, dashboard, payload)
+def update_dashboard(
+    dashboard_id: int, payload: DashboardIn, db: DbSession, user: CurrentUser
+) -> DashboardOut:
+    dashboard = _get_or_404(db, dashboard_id, user, "editor")
+    _apply(db, dashboard, payload, user)
     _commit(db, dashboard.name, dashboard.project_id)
     db.expire_all()
     return _out(db, _get_or_404(db, dashboard_id))
 
 
 @router.delete("/{dashboard_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_dashboard(dashboard_id: int, db: DbSession) -> Response:
-    db.delete(_get_or_404(db, dashboard_id))
+def delete_dashboard(dashboard_id: int, db: DbSession, user: CurrentUser) -> Response:
+    db.delete(_get_or_404(db, dashboard_id, user, "editor"))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -252,8 +272,8 @@ def _copy_name(db: Session, name: str, project_id: int) -> str:
 @router.post(
     "/{dashboard_id}/duplicate", response_model=DashboardOut, status_code=status.HTTP_201_CREATED
 )
-def duplicate_dashboard(dashboard_id: int, db: DbSession) -> DashboardOut:
-    source = _get_or_404(db, dashboard_id)
+def duplicate_dashboard(dashboard_id: int, db: DbSession, user: CurrentUser) -> DashboardOut:
+    source = _get_or_404(db, dashboard_id, user, "editor")
     copy = Dashboard(
         project_id=source.project_id,
         name=_copy_name(db, source.name, source.project_id),
@@ -270,10 +290,12 @@ def duplicate_dashboard(dashboard_id: int, db: DbSession) -> DashboardOut:
 
 
 @router.post("/{dashboard_id}/charts", response_model=DashboardOut)
-def add_chart(dashboard_id: int, payload: AddChartIn, db: DbSession) -> DashboardOut:
+def add_chart(
+    dashboard_id: int, payload: AddChartIn, db: DbSession, user: CurrentUser
+) -> DashboardOut:
     """Add a chart tile in the first free spot (top to bottom, left to right) that fits it:
     "Add to dashboard" and "Save to dashboard" in the chart editor."""
-    dashboard = _get_or_404(db, dashboard_id)
+    dashboard = _get_or_404(db, dashboard_id, user, "editor")
     if len(dashboard.layout) >= MAX_TILES:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"A dashboard has at most {MAX_TILES} tiles"

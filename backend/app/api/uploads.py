@@ -26,6 +26,7 @@ from app.api.projects import resolve_project
 from app.config import settings
 from app.db import get_db
 from app.models import Connection, Dataset, Upload, User
+from app.permissions import require_role
 from app.schemas.uploads import ImportIn, ReadOptionsIn, TargetDataset, UploadOut, UploadPreview
 from app.uploads import bootstrap, files
 from app.uploads.excel import is_xlsx, sheet_names
@@ -84,15 +85,17 @@ def uploaded_table_dataset(db: Session, dataset_id: int) -> Dataset:
     return dataset
 
 
-def _get_upload(db: Session, upload_id: int) -> Upload:
+def _get_upload(db: Session, upload_id: int, user: User) -> Upload:
+    """Editors and owners of the upload's project only (Part 18)."""
     upload = db.get(Upload, upload_id)
     if upload is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Upload not found")
+    require_role(db, user, upload.project_id, "editor", "Upload not found")
     return upload
 
 
-def _pending(db: Session, upload_id: int) -> Upload:
-    upload = _get_upload(db, upload_id)
+def _pending(db: Session, upload_id: int, user: User) -> Upload:
+    upload = _get_upload(db, upload_id, user)
     if upload.status != "pending" or not files.path_for(upload.token).exists():
         raise HTTPException(
             status.HTTP_409_CONFLICT,
@@ -252,7 +255,9 @@ async def upload_file(
     owner = None
     if dataset_id is not None:
         owner = (await run_in_threadpool(uploaded_table_dataset, db, dataset_id)).project_id
-    project_id = await run_in_threadpool(resolve_project, db, project_id, owner, "The dataset")
+    project_id = await run_in_threadpool(
+        resolve_project, db, project_id, owner, "The dataset", user=user
+    )
     file_name = os.path.basename(unquote(request.headers.get("x-file-name", "")).replace("\\", "/"))
     file_name = file_name.strip()[:255] or "upload.csv"
     declared = request.headers.get("content-length")
@@ -279,8 +284,10 @@ async def upload_file(
 
 
 @router.post("/{upload_id}/preview", response_model=UploadPreview)
-def preview_upload(upload_id: int, options: ReadOptionsIn, db: DbSession) -> UploadPreview:
-    upload = _pending(db, upload_id)
+def preview_upload(
+    upload_id: int, options: ReadOptionsIn, db: DbSession, user: CurrentUser
+) -> UploadPreview:
+    upload = _pending(db, upload_id, user)
     detected = ReadOptionsIn.model_validate(upload.options) if upload.options else options
     name = _free_dataset_name(db, dataset_name_for(upload.file_name), upload.project_id)
     return _preview_out(db, upload, options, detected, name)
@@ -288,10 +295,14 @@ def preview_upload(upload_id: int, options: ReadOptionsIn, db: DbSession) -> Upl
 
 @router.post("/{upload_id}/import", response_model=UploadOut, status_code=status.HTTP_202_ACCEPTED)
 def import_upload(
-    upload_id: int, payload: ImportIn, background: BackgroundTasks, db: DbSession
+    upload_id: int,
+    payload: ImportIn,
+    background: BackgroundTasks,
+    db: DbSession,
+    user: CurrentUser,
 ) -> Upload:
     _uploads_connection(db)
-    upload = _pending(db, upload_id)
+    upload = _pending(db, upload_id, user)
     if upload.mode == "create":
         name = payload.dataset_name.strip()
         same_name = select(Dataset.id).where(
@@ -329,13 +340,13 @@ def import_upload(
 
 
 @router.get("/{upload_id}", response_model=UploadOut)
-def get_upload(upload_id: int, db: DbSession) -> Upload:
-    return _get_upload(db, upload_id)
+def get_upload(upload_id: int, db: DbSession, user: CurrentUser) -> Upload:
+    return _get_upload(db, upload_id, user)
 
 
 @router.delete("/{upload_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancel_upload(upload_id: int, db: DbSession) -> Response:
-    upload = _get_upload(db, upload_id)
+def cancel_upload(upload_id: int, db: DbSession, user: CurrentUser) -> Response:
+    upload = _get_upload(db, upload_id, user)
     if upload.status == "pending":
         files.delete_file(upload.token)
         upload.status = "cancelled"

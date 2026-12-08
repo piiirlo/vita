@@ -10,14 +10,17 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.auth import CurrentUser
 from app.api.connections import saved_connection_details
 from app.api.datasets import ensure_time_columns
-from app.api.datasets_common import get_dataset_or_404
+from app.api.datasets_common import get_dataset_or_404, require_dataset_role
 from app.api.projects import resolve_project, same_project
+from app.api.viewer_access import check_chart_data_access
 from app.charts import build_chart_query, cache
 from app.charts.dashboard_filters import merge_dashboard_filters
 from app.db import get_db
-from app.models import Chart, Dashboard, DashboardChart, Dataset
+from app.models import Chart, Dashboard, DashboardChart, Dataset, User
+from app.permissions import project_ids, require_role
 from app.query import DEFAULT_TIMEOUT_SECONDS, QueryError, run_query
 from app.query.cancel import tracked
 from app.schemas.charts import (
@@ -54,9 +57,13 @@ def today() -> date:
 
 
 @router.post("/chart-data", response_model=ChartDataOut, responses=QUERY_ERROR_RESPONSES)
-def chart_data(payload: ChartDataRequest, db: DbSession) -> ChartDataOut:
+def chart_data(payload: ChartDataRequest, db: DbSession, user: CurrentUser) -> ChartDataOut:
     """Build SQL from the chart query and run it (read-only, with timeout and row limit).
-    Not logged in query_history."""
+    Not logged in query_history. Editors send any query on their project's datasets;
+    Viewers only a saved chart of a dashboard they can see (`check_chart_data_access`)."""
+    viewer = require_dataset_role(db, user, payload.query.dataset_id, "viewer") == "viewer"
+    if viewer:
+        check_chart_data_access(db, user, payload)
     dataset = ensure_time_columns(db, payload.query.dataset_id)
     details = saved_connection_details(dataset.connection)
     # Dashboard filters become part of the query, hence of the SQL and the cache key.
@@ -70,7 +77,7 @@ def chart_data(payload: ChartDataRequest, db: DbSession) -> ChartDataOut:
     except QueryError as error:
         _query_error(error)
     range_fields = {
-        "sql": built.sql,
+        "sql": "" if viewer else built.sql,  # no SQL for Viewers (Part 18)
         "range_start": built.time_start,
         "range_end": built.time_end - timedelta(days=1) if built.time_end else None,
         "dashboard_filters_applied": merged.applied,
@@ -124,12 +131,21 @@ def _without_probe(result: dict[str, Any], rows_probe: bool) -> dict[str, Any]:
 # ---------- saved charts ----------
 
 
-def _get_or_404(db: Session, chart_id: int) -> Chart:
+def _get_or_404(db: Session, chart_id: int, user: User | None = None, need: str = "") -> Chart:
+    """With `user`: 404 / 403 unless they have at least `need` in the chart's project."""
     chart = db.scalar(
         select(Chart).where(Chart.id == chart_id).options(selectinload(Chart.dataset))
     )
     if chart is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Chart not found")
+    if user is not None:
+        require_role(
+            db,
+            user,
+            chart.project_id,
+            "editor" if need == "editor" else "viewer",
+            "Chart not found",
+        )
     return chart
 
 
@@ -171,7 +187,7 @@ def _check_name_free(db: Session, name: str, project_id: int, chart_id: int | No
         raise HTTPException(status.HTTP_409_CONFLICT, f'A chart named "{name}" already exists')
 
 
-def _apply(db: Session, chart: Chart, payload: ChartIn) -> None:
+def _apply(db: Session, chart: Chart, payload: ChartIn, user: User) -> None:
     """Validate the chart's query against its dataset (no query is run) and copy fields."""
     name = payload.name.strip()
     dataset = db.get(Dataset, payload.params.query.dataset_id)
@@ -179,7 +195,7 @@ def _apply(db: Session, chart: Chart, payload: ChartIn) -> None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "The chart's dataset doesn't exist")
     if chart.project_id is None:
         chart.project_id = resolve_project(
-            db, payload.project_id, dataset.project_id, "The chart's dataset"
+            db, payload.project_id, dataset.project_id, "The chart's dataset", user=user
         )
     else:
         same_project(dataset.project_id, chart.project_id, "The chart's dataset")
@@ -215,6 +231,7 @@ def _commit(db: Session, name: str) -> None:
 @router.get("/charts", response_model=list[ChartOut])
 def list_charts(
     db: DbSession,
+    user: CurrentUser,
     q: Annotated[str | None, Query(max_length=200)] = None,
     dataset_id: int | None = None,
     project_id: int | None = None,
@@ -233,7 +250,11 @@ def list_charts(
     if dataset_id is not None:
         stmt = stmt.where(Chart.dataset_id == dataset_id)
     if project_id is not None:
+        resolve_project(db, project_id, user=user, need="viewer")
         stmt = stmt.where(Chart.project_id == project_id)
+    allowed = project_ids(db, user)
+    if allowed is not None:
+        stmt = stmt.where(Chart.project_id.in_(allowed))
     stmt = stmt.order_by(Chart.updated_at.desc(), Chart.id.desc())
     return [_out(c) for c in db.scalars(stmt)]
 
@@ -242,31 +263,31 @@ def list_charts(
     "/charts", response_model=ChartOut, status_code=status.HTTP_201_CREATED,
     responses=QUERY_ERROR_RESPONSES,
 )  # fmt: skip
-def create_chart(payload: ChartIn, db: DbSession) -> ChartOut:
+def create_chart(payload: ChartIn, db: DbSession, user: CurrentUser) -> ChartOut:
     chart = Chart()
-    _apply(db, chart, payload)
+    _apply(db, chart, payload, user)
     db.add(chart)
     _commit(db, chart.name)
     return _out(_get_or_404(db, chart.id), db)
 
 
 @router.get("/charts/{chart_id}", response_model=ChartOut)
-def get_chart(chart_id: int, db: DbSession) -> ChartOut:
-    return _out(_get_or_404(db, chart_id), db)
+def get_chart(chart_id: int, db: DbSession, user: CurrentUser) -> ChartOut:
+    return _out(_get_or_404(db, chart_id, user), db)
 
 
 @router.put("/charts/{chart_id}", response_model=ChartOut, responses=QUERY_ERROR_RESPONSES)
-def update_chart(chart_id: int, payload: ChartIn, db: DbSession) -> ChartOut:
-    chart = _get_or_404(db, chart_id)
-    _apply(db, chart, payload)
+def update_chart(chart_id: int, payload: ChartIn, db: DbSession, user: CurrentUser) -> ChartOut:
+    chart = _get_or_404(db, chart_id, user, "editor")
+    _apply(db, chart, payload, user)
     _commit(db, chart.name)
     db.expire_all()
     return _out(_get_or_404(db, chart.id), db)
 
 
 @router.delete("/charts/{chart_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_chart(chart_id: int, db: DbSession) -> Response:
-    chart = _get_or_404(db, chart_id)
+def delete_chart(chart_id: int, db: DbSession, user: CurrentUser) -> Response:
+    chart = _get_or_404(db, chart_id, user, "editor")
     used_by = list(
         db.scalars(
             select(Dashboard.name)

@@ -17,9 +17,12 @@ import { toast } from "../components/toast.ts";
 import { Button } from "../components/ui/button.tsx";
 import PageHeader from "../shell/PageHeader.tsx";
 import { projectPath } from "../projects/paths.ts";
+import { atLeast, useRole } from "../projects/roles.ts";
 
 export default function ConnectionsPage() {
   usePageTitle("Connections");
+  // Editors use the project's connections; only owners add or change them (Part 18).
+  const isOwner = atLeast(useRole(), "owner");
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Set when a delete was refused because datasets still use the connection.
@@ -75,9 +78,11 @@ export default function ConnectionsPage() {
         eyebrow="Data sources"
         title="Connections"
         actions={
-          <Button asChild variant="primary">
-            <Link to={projectPath("/connections/new")}>Add connection</Link>
-          </Button>
+          isOwner && (
+            <Button asChild variant="primary">
+              <Link to={projectPath("/connections/new")}>Add connection</Link>
+            </Button>
+          )
         }
       />
 
@@ -99,9 +104,11 @@ export default function ConnectionsPage() {
           icon={Network}
           title="No connections yet"
           action={
-            <Link to={projectPath("/connections/new")} className="button primary">
-              Add connection
-            </Link>
+            isOwner ? (
+              <Link to={projectPath("/connections/new")} className="button primary">
+                Add connection
+              </Link>
+            ) : undefined
           }
         >
           Try the demo database: host <code>sampledb</code>, port <code>5432</code>, database <code>sampledb</code>.
@@ -149,7 +156,7 @@ export default function ConnectionsPage() {
                     <Link to={projectPath(`/connections/${conn.id}/browse`)} className="button">
                       Browse
                     </Link>
-                    {!conn.builtin && (
+                    {!conn.builtin && isOwner && (
                       <>
                         <Link to={projectPath(`/connections/${conn.id}/edit`)} className="button">
                           Edit

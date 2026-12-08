@@ -57,7 +57,7 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
     with test_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE projects, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
+                "TRUNCATE projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
             )
         )
     return sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
@@ -97,7 +97,14 @@ def anon_client(
             yield session
 
     with session_factory() as db:
-        db.add(User(username=TEST_USERNAME, password_hash=hash_password(TEST_PASSWORD)))
+        db.add(
+            User(
+                username=TEST_USERNAME,
+                name="Tester",
+                password_hash=hash_password(TEST_PASSWORD),
+                is_admin=True,
+            )
+        )
         db.commit()
     # Startup (admin user from env vars) must use the test database too.
     monkeypatch.setattr(app_main, "SessionLocal", session_factory)

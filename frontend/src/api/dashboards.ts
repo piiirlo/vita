@@ -45,8 +45,11 @@ export function getColumnValues(
   q?: string,
   signal?: AbortSignal,
   filters: AppliedDashboardFilter[] = [],
+  /** The dashboard whose filter this is (required for Viewers, Part 18). */
+  dashboardId?: number,
 ) {
   const params = new URLSearchParams({ column });
+  if (dashboardId !== undefined) params.set("dashboard_id", String(dashboardId));
   if (q?.trim()) params.set("q", q.trim());
   // The filters it depends on (City: only the cities of the chosen Country).
   if (filters.length) params.set("filters", JSON.stringify(filters));

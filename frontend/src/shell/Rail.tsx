@@ -13,11 +13,14 @@ import {
   PanelLeftOpen,
   Sun,
   SunMoon,
+  UserRound,
+  Users,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/auth.ts";
 import ChangePasswordDialog from "../auth/ChangePasswordDialog.tsx";
+import ProfileDialog from "../auth/ProfileDialog.tsx";
 import { toast } from "../components/toast.ts";
 import {
   DropdownMenu,
@@ -38,6 +41,7 @@ import { cn } from "../lib/cn.ts";
 import { gsap, motionOn, slidePill, themeReveal } from "../motion/ignara.ts";
 import { innerPath, sectionOf } from "../projects/paths.ts";
 import { useProject } from "../projects/projectContext.ts";
+import { useRole } from "../projects/roles.ts";
 import { useTheme, type ThemePreference } from "../theme/theme.ts";
 
 // Pages of a project (relative to /projects/:id; "" = the project page with its dashboards),
@@ -75,7 +79,7 @@ function writeFolded(folded: boolean) {
  * switch and the account menu. An icon rail on mid-size screens or when folded; a floating
  * bar at the bottom on phones. The active page has the ember pill, which slides between items.
  * Inside a project its links stay in the project; on the home page there is only "Projects". */
-export default function Rail({ username }: { username: string }) {
+export default function Rail({ username, isAdmin = false }: { username: string; isAdmin?: boolean }) {
   const phone = useMediaQuery(PHONE_QUERY);
   const narrow = useMediaQuery(NARROW_QUERY);
   const [folded, setFolded] = useState(readFolded);
@@ -88,9 +92,11 @@ export default function Rail({ username }: { username: string }) {
   const home = pathname === "/";
   const base = project ? `/projects/${project.id}` : "";
   const inner = project ? innerPath(pathname) : pathname;
+  // Viewers only open dashboards (Part 18): no SQL Lab, charts, datasets or connections.
+  const role = useRole();
   const nav = home
     ? []
-    : NAV.map((item) => ({
+    : NAV.filter((item) => role !== "viewer" || item.to === "/dashboards").map((item) => ({
         ...item,
         // In a project, "Dashboards" is the project page (its dashboards and data).
         href: project && item.to === "/dashboards" ? base : base + item.to,
@@ -250,17 +256,18 @@ export default function Rail({ username }: { username: string }) {
             <span className="side-label">{theme.resolved === "dark" ? "Light theme" : "Dark theme"}</span>
           </button>,
         )}
-        <AccountMenu username={username} side={side} />
+        <AccountMenu username={username} side={side} isAdmin={isAdmin} />
       </div>
     </nav>
   );
 }
 
-function AccountMenu({ username, side }: { username: string; side: "top" | "right" }) {
+function AccountMenu({ username, side, isAdmin }: { username: string; side: "top" | "right"; isAdmin: boolean }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const theme = useTheme();
   const [changingPassword, setChangingPassword] = useState(false);
+  const [editingName, setEditingName] = useState(false);
 
   async function doLogout() {
     try {
@@ -287,8 +294,16 @@ function AccountMenu({ username, side }: { username: string; side: "top" | "righ
           <DropdownMenuLabel>Signed in as</DropdownMenuLabel>
           <div className="px-2.5 pb-2 text-sm font-semibold">{username}</div>
           <DropdownMenuSeparator />
+          {isAdmin && (
+            <MenuLink icon={<Users size={16} />} onSelect={() => void navigate("/users")}>
+              Users
+            </MenuLink>
+          )}
           <MenuLink icon={<Activity size={16} />} onSelect={() => void navigate("/status")}>
             Status
+          </MenuLink>
+          <MenuLink icon={<UserRound size={16} />} onSelect={() => setEditingName(true)}>
+            Your name
           </MenuLink>
           <MenuLink icon={<KeyRound size={16} />} onSelect={() => setChangingPassword(true)}>
             Change password
@@ -313,6 +328,7 @@ function AccountMenu({ username, side }: { username: string; side: "top" | "righ
         </DropdownMenuContent>
       </DropdownMenu>
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
+      {editingName && <ProfileDialog onClose={() => setEditingName(false)} />}
     </>
   );
 }

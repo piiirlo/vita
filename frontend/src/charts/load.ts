@@ -49,7 +49,7 @@ export async function loadChartData(
   today = localToday(),
   dashboardFilters: AppliedDashboardFilter[] = [],
 ): Promise<ChartData> {
-  const options: CacheOptions = { cacheTtl: cache.cacheTtl ?? state.display.cache_ttl ?? null, refresh: cache.refresh };
+  const options: CacheOptions = { ...cache, cacheTtl: cache.cacheTtl ?? state.display.cache_ttl ?? null, refresh: cache.refresh };
   const requests = chartRequests(state);
   const [main, trend, total] = await Promise.all([
     fetchChartData(state.vizType, requests.main, signal, options, dashboardFilters),

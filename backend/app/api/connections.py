@@ -9,6 +9,7 @@ from sqlalchemy import Inspector, inspect, or_, select
 from sqlalchemy.exc import IntegrityError, NoSuchTableError
 from sqlalchemy.orm import Session
 
+from app.api.auth import CurrentUser
 from app.api.projects import resolve_project
 from app.browsing import read_columns
 from app.crypto import encrypt_password
@@ -21,7 +22,14 @@ from app.engines import (
     create_engine_for,
     details_from_connection,
 )
-from app.models import Connection, Dataset
+from app.models import Connection, Dataset, User
+from app.permissions import (
+    check_uploads_table,
+    project_ids,
+    require_admin,
+    require_connection,
+    uploads_tables,
+)
 from app.schemas.connections import (
     ColumnInfo,
     ConnectionCreate,
@@ -55,6 +63,13 @@ def get_connection_or_404(db: Session, connection_id: int) -> Connection:
     conn = db.get(Connection, connection_id)
     if conn is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Connection not found")
+    return conn
+
+
+def connection_for(db: Session, user: User, connection_id: int, need: str = "editor") -> Connection:
+    """The connection if the user may use it (`editor`) or change it (`owner`)."""
+    conn = get_connection_or_404(db, connection_id)
+    require_connection(db, user, conn, "owner" if need == "owner" else "editor")
     return conn
 
 
@@ -114,19 +129,31 @@ def _inspector(details: ConnectionDetails) -> Iterator[Inspector]:
 
 
 @router.get("", response_model=list[ConnectionOut])
-def list_connections(db: DbSession, project_id: int | None = None) -> list[Connection]:
-    """With `project_id`: that project's connections and the built-in ones."""
+def list_connections(
+    db: DbSession, user: CurrentUser, project_id: int | None = None
+) -> list[Connection]:
+    """With `project_id`: that project's connections and the built-in ones. Editors and
+    owners only (viewers don't set up data)."""
     stmt = select(Connection)
     if project_id is not None:
+        resolve_project(db, project_id, user=user, need="editor")
         stmt = stmt.where(or_(Connection.project_id == project_id, Connection.builtin.is_not(None)))
+    else:
+        allowed = project_ids(db, user, "editor")
+        if allowed is not None:
+            if not allowed:
+                return []
+            stmt = stmt.where(
+                or_(Connection.project_id.in_(allowed), Connection.builtin.is_not(None))
+            )
     return list(db.scalars(stmt.order_by(Connection.name)))
 
 
 @router.post("", response_model=ConnectionOut, status_code=status.HTTP_201_CREATED)
-def create_connection(payload: ConnectionCreate, db: DbSession) -> Connection:
+def create_connection(payload: ConnectionCreate, db: DbSession, user: CurrentUser) -> Connection:
     conn = Connection(
         **payload.model_dump(exclude={"password", "project_id"}),
-        project_id=resolve_project(db, payload.project_id),
+        project_id=resolve_project(db, payload.project_id, user=user, need="owner"),
         # Empty password = no password (NULL), not an encrypted empty string.
         password_encrypted=encrypt_password(payload.password) if payload.password else None,
     )
@@ -137,7 +164,17 @@ def create_connection(payload: ConnectionCreate, db: DbSession) -> Connection:
 
 
 @router.post("/test", response_model=TestResult)
-def test_unsaved_connection(payload: ConnectionTestRequest, db: DbSession) -> TestResult:
+def test_unsaved_connection(
+    payload: ConnectionTestRequest, db: DbSession, user: CurrentUser
+) -> TestResult:
+    """Test the connection form (adding or editing a connection: owners). With
+    `connection_id` the saved password is used: only by an owner of that connection."""
+    if payload.connection_id is not None:
+        conn = connection_for(db, user, payload.connection_id, "owner")
+        if conn.builtin is not None:
+            require_admin(user)
+    elif project_ids(db, user, "owner") == set():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a project owner can add connections.")
     password: str | None
     if payload.clear_password:
         password = None
@@ -157,13 +194,17 @@ def test_unsaved_connection(payload: ConnectionTestRequest, db: DbSession) -> Te
 
 
 @router.get("/{connection_id}", response_model=ConnectionOut)
-def get_connection(connection_id: int, db: DbSession) -> Connection:
-    return get_connection_or_404(db, connection_id)
+def get_connection(connection_id: int, db: DbSession, user: CurrentUser) -> Connection:
+    return connection_for(db, user, connection_id)
 
 
 @router.put("/{connection_id}", response_model=ConnectionOut)
-def update_connection(connection_id: int, payload: ConnectionUpdate, db: DbSession) -> Connection:
+def update_connection(
+    connection_id: int, payload: ConnectionUpdate, db: DbSession, user: CurrentUser
+) -> Connection:
     conn = get_connection_or_404(db, connection_id)
+    if conn.builtin is None:
+        require_connection(db, user, conn, "owner")
     _not_builtin(conn, "edited")
     for field, value in payload.model_dump(exclude={"password", "clear_password"}).items():
         setattr(conn, field, value)
@@ -178,8 +219,10 @@ def update_connection(connection_id: int, payload: ConnectionUpdate, db: DbSessi
 
 
 @router.delete("/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_connection(connection_id: int, db: DbSession) -> Response:
+def delete_connection(connection_id: int, db: DbSession, user: CurrentUser) -> Response:
     conn = get_connection_or_404(db, connection_id)
+    if conn.builtin is None:
+        require_connection(db, user, conn, "owner")
     _not_builtin(conn, "deleted")
     used_by = list(
         db.scalars(
@@ -202,38 +245,49 @@ def delete_connection(connection_id: int, db: DbSession) -> Response:
 
 
 @router.post("/{connection_id}/test", response_model=TestResult)
-def test_saved_connection(connection_id: int, db: DbSession) -> TestResult:
-    return _run_test(saved_connection_details(get_connection_or_404(db, connection_id)))
+def test_saved_connection(connection_id: int, db: DbSession, user: CurrentUser) -> TestResult:
+    return _run_test(saved_connection_details(connection_for(db, user, connection_id)))
 
 
 # ---------- browsing ----------
 
 
 @router.get("/{connection_id}/schemas", response_model=list[str])
-def list_schemas(connection_id: int, db: DbSession) -> list[str]:
-    details = saved_connection_details(get_connection_or_404(db, connection_id))
+def list_schemas(connection_id: int, db: DbSession, user: CurrentUser) -> list[str]:
+    details = saved_connection_details(connection_for(db, user, connection_id))
     with _inspector(details) as insp:
         names = insp.get_schema_names()
     return sorted(n for n in names if n not in SYSTEM_SCHEMAS and not n.startswith("pg_temp"))
 
 
 @router.get("/{connection_id}/schemas/{schema}/tables", response_model=list[TableInfo])
-def list_tables(connection_id: int, schema: str, db: DbSession) -> list[TableInfo]:
-    details = saved_connection_details(get_connection_or_404(db, connection_id))
+def list_tables(
+    connection_id: int, schema: str, db: DbSession, user: CurrentUser
+) -> list[TableInfo]:
+    conn = connection_for(db, user, connection_id)
+    details = saved_connection_details(conn)
+    mine = uploads_tables(db, user) if conn.builtin is not None else None
     with _inspector(details) as insp:
         if not insp.has_schema(schema):
             raise HTTPException(status.HTTP_404_NOT_FOUND, f'Schema "{schema}" not found')
         tables = [TableInfo(name=n, type="table") for n in insp.get_table_names(schema=schema)]
         views = [TableInfo(name=n, type="view") for n in insp.get_view_names(schema=schema)]
-    return sorted(tables + views, key=lambda t: t.name)
+    found = tables + views
+    if mine is not None:  # the Uploads database: only the user's own projects' files
+        found = [t for t in found if t.name.lower() in mine]
+    return sorted(found, key=lambda t: t.name)
 
 
 @router.get(
     "/{connection_id}/schemas/{schema}/tables/{table}/columns",
     response_model=list[ColumnInfo],
 )
-def list_columns(connection_id: int, schema: str, table: str, db: DbSession) -> list[ColumnInfo]:
-    details = saved_connection_details(get_connection_or_404(db, connection_id))
+def list_columns(
+    connection_id: int, schema: str, table: str, db: DbSession, user: CurrentUser
+) -> list[ColumnInfo]:
+    conn = connection_for(db, user, connection_id)
+    check_uploads_table(db, user, conn, table)
+    details = saved_connection_details(conn)
     try:
         with _inspector(details) as insp:
             db_conn = insp.bind
@@ -246,13 +300,21 @@ def list_columns(connection_id: int, schema: str, table: str, db: DbSession) -> 
 
 
 @router.get("/{connection_id}/schemas/{schema}/diagram", response_model=SchemaDiagram)
-def schema_diagram(connection_id: int, schema: str, db: DbSession) -> SchemaDiagram:
+def schema_diagram(
+    connection_id: int, schema: str, db: DbSession, user: CurrentUser
+) -> SchemaDiagram:
     """Tables, columns and foreign keys of one schema (the Browse page's diagram view)."""
-    details = saved_connection_details(get_connection_or_404(db, connection_id))
+    conn = connection_for(db, user, connection_id)
+    mine = uploads_tables(db, user) if conn.builtin is not None else None
+    details = saved_connection_details(conn)
     db.close()
     with _inspector(details) as insp:
         if not insp.has_schema(schema):
             raise HTTPException(status.HTTP_404_NOT_FOUND, f'Schema "{schema}" not found')
         db_conn = insp.bind
         assert isinstance(db_conn, SAConnection)  # _inspector inspects a connection
-        return read_schema_diagram(db_conn, details.db_type, schema)
+        diagram = read_schema_diagram(db_conn, details.db_type, schema)
+    if mine is not None:  # the Uploads database: only the user's own projects' files
+        diagram.tables = [t for t in diagram.tables if t.name.lower() in mine]
+        diagram.foreign_keys = []  # uploaded tables have none
+    return diagram

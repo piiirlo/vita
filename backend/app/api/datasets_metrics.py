@@ -5,6 +5,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException, Response, status
 
+from app.api.auth import CurrentUser
 from app.api.datasets_common import (
     QUERY_ERROR_RESPONSES,
     DbSession,
@@ -13,6 +14,7 @@ from app.api.datasets_common import (
     details_of,
     get_dataset_or_404,
     query_error,
+    require_dataset_role,
     touch,
 )
 from app.api.datasets_usage import check_metric_unused
@@ -50,7 +52,10 @@ def _metric_conflict(name: str) -> str:
     status_code=status.HTTP_201_CREATED,
     responses=QUERY_ERROR_RESPONSES,
 )
-def create_metric(dataset_id: int, payload: MetricIn, db: DbSession) -> DatasetMetric:
+def create_metric(
+    dataset_id: int, payload: MetricIn, db: DbSession, user: CurrentUser
+) -> DatasetMetric:
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     name = payload.name.strip()
     if any(m.name.lower() == name.lower() for m in dataset.metrics):
@@ -77,8 +82,9 @@ def create_metric(dataset_id: int, payload: MetricIn, db: DbSession) -> DatasetM
     responses=QUERY_ERROR_RESPONSES,
 )
 def update_metric(
-    dataset_id: int, metric_id: int, payload: MetricIn, db: DbSession
+    dataset_id: int, metric_id: int, payload: MetricIn, db: DbSession, user: CurrentUser
 ) -> DatasetMetric:
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     metric = _metric_or_404(dataset, metric_id)
     name = payload.name.strip()
@@ -105,7 +111,8 @@ def update_metric(
 
 
 @router.delete("/{dataset_id}/metrics/{metric_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_metric(dataset_id: int, metric_id: int, db: DbSession) -> Response:
+def delete_metric(dataset_id: int, metric_id: int, db: DbSession, user: CurrentUser) -> Response:
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     metric = _metric_or_404(dataset, metric_id)
     if metric.is_builtin:
@@ -121,9 +128,10 @@ def delete_metric(dataset_id: int, metric_id: int, db: DbSession) -> Response:
 
 @router.post("/{dataset_id}/metrics/validate", response_model=MetricValidateOut)
 def validate_metric_expression(
-    dataset_id: int, payload: MetricValidateIn, db: DbSession
+    dataset_id: int, payload: MetricValidateIn, db: DbSession, user: CurrentUser
 ) -> MetricValidateOut:
     """Run SELECT <expression> FROM <dataset> LIMIT 1. Errors are returned, not raised."""
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     details = details_of(dataset)
     source = source_of(dataset)

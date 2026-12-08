@@ -35,5 +35,32 @@ class ProjectOut(BaseModel):
     dashboards: list[ProjectDashboard]
     # The unfinished setup wizard (None = none).
     setup_draft: dict[str, Any] | None = None
+    # The current user's role (an admin is an owner everywhere).
+    role: Literal["viewer", "editor", "owner"] = "owner"
     created_at: datetime
     updated_at: datetime
+
+
+ProjectRole = Literal["viewer", "editor", "owner"]
+
+
+class MemberOut(BaseModel):
+    user_id: int
+    name: str
+    email: str | None
+    username: str
+    role: ProjectRole
+    is_disabled: bool
+
+
+class MemberIn(BaseModel):
+    role: ProjectRole
+
+
+class CandidateOut(BaseModel):
+    """A person who can be added to the project (Members panel)."""
+
+    user_id: int
+    name: str
+    email: str | None
+    username: str

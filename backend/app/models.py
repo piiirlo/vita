@@ -35,6 +35,25 @@ class Project(Base):
     )
 
 
+class ProjectMember(Base):
+    """A user's fixed role in a project (Part 18): viewer, editor or owner. Admins act as
+    owners of every project without a row."""
+
+    __tablename__ = "project_members"
+    __table_args__ = (
+        CheckConstraint("role IN ('viewer', 'editor', 'owner')", name="ck_project_members_role"),
+    )
+
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    role: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 def _project_fk(nullable: bool = False) -> Mapped[Any]:
     return mapped_column(
         ForeignKey("projects.id", ondelete="RESTRICT"), index=True, nullable=nullable
@@ -93,6 +112,10 @@ class QueryHistory(Base):
     duration_ms: Mapped[int]
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # Who ran it (Part 18: users see their own history; admins everyone's). NULL = before.
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
 
     connection: Mapped[Connection | None] = relationship()
 
@@ -316,13 +339,22 @@ class DashboardChart(Base):
 
 
 class User(Base):
-    """A Vita user (single admin for now). The password is stored as an argon2 hash."""
+    """A Vita user. The password is stored as an argon2 hash. Admins manage users and see
+    every project (as an Owner); other users see the projects they are members of (Part 18)."""
 
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # The login name. Users created in the Users page log in with their email (username =
+    # the email, lowercased); the first admin keeps VITA_ADMIN_USERNAME.
     username: Mapped[str] = mapped_column(String(100), unique=True)
+    name: Mapped[str] = mapped_column(String(100), default="")
+    email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    is_admin: Mapped[bool] = mapped_column(default=False)
+    is_disabled: Mapped[bool] = mapped_column(default=False)
+    # A temporary password (new user, reset by an admin): only /api/auth works until changed.
+    must_change_password: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

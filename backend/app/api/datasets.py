@@ -19,7 +19,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api import datasets_metrics
-from app.api.connections import get_connection_or_404, saved_connection_details
+from app.api.auth import CurrentUser
+from app.api.connections import connection_for, saved_connection_details
 from app.api.datasets_columns import (
     apply_column_settings,
     delete_missing_columns,
@@ -36,11 +37,13 @@ from app.api.datasets_common import (
     get_dataset_or_404,
     list_item_fields,
     query_error,
+    require_dataset_role,
     touch,
 )
 from app.api.datasets_usage import chart_usages, check_dataset_unused, check_table_unused
 from app.api.datasets_values import column_values_out, parse_filters
 from app.api.projects import resolve_project
+from app.api.viewer_access import check_values_access
 from app.charts.dashboard_filters import MAX_COLUMN_VALUES
 from app.datasets import (
     COUNT_METRIC,
@@ -56,6 +59,7 @@ from app.datasets import (
 from app.datasets.sync import detect_number_stats
 from app.datasets.timecols import apply_pending, check_pending, has_pending
 from app.models import Dataset, DatasetMetric
+from app.permissions import check_uploads_sql, check_uploads_table, project_ids
 from app.query import QueryError
 from app.schemas.datasets import (
     ColumnValuesOut,
@@ -108,6 +112,7 @@ def ensure_time_columns(db: Session, dataset_id: int) -> Dataset:
 @router.get("", response_model=list[DatasetListItem])
 def list_datasets(
     db: DbSession,
+    user: CurrentUser,
     q: Annotated[str | None, Query(max_length=200)] = None,
     connection_id: int | None = None,
     project_id: int | None = None,
@@ -131,7 +136,11 @@ def list_datasets(
     if connection_id is not None:
         stmt = stmt.where(Dataset.connection_id == connection_id)
     if project_id is not None:
+        resolve_project(db, project_id, user=user)
         stmt = stmt.where(Dataset.project_id == project_id)
+    allowed = project_ids(db, user, "editor")  # viewers don't set up data
+    if allowed is not None:
+        stmt = stmt.where(Dataset.project_id.in_(allowed))
     stmt = stmt.order_by(Dataset.updated_at.desc(), Dataset.id.desc())
     return [DatasetListItem(**list_item_fields(d)) for d in db.scalars(stmt)]
 
@@ -142,11 +151,17 @@ def list_datasets(
     status_code=status.HTTP_201_CREATED,
     responses=QUERY_ERROR_RESPONSES,
 )
-def create_dataset(payload: DatasetCreate, db: DbSession) -> DatasetOut:
+def create_dataset(payload: DatasetCreate, db: DbSession, user: CurrentUser) -> DatasetOut:
     """Create a dataset and read its columns. Nothing is saved if that fails."""
     name = payload.name.strip()
-    conn = get_connection_or_404(db, payload.connection_id)
-    project_id = resolve_project(db, payload.project_id, conn.project_id, "The connection")
+    conn = connection_for(db, user, payload.connection_id)
+    project_id = resolve_project(
+        db, payload.project_id, conn.project_id, "The connection", user=user
+    )
+    if payload.kind == "sql":
+        check_uploads_sql(db, user, conn, payload.sql or "")
+    else:
+        check_uploads_table(db, user, conn, payload.table_name)
     check_name_free(db, name, project_id)
     db.commit()  # keep a default project created just now
     details = saved_connection_details(conn)
@@ -184,12 +199,15 @@ def create_dataset(payload: DatasetCreate, db: DbSession) -> DatasetOut:
 
 
 @router.get("/{dataset_id}", response_model=DatasetOut)
-def get_dataset(dataset_id: int, db: DbSession) -> DatasetOut:
+def get_dataset(dataset_id: int, db: DbSession, user: CurrentUser) -> DatasetOut:
+    """Viewers too: dashboard tiles read the columns' labels and formats."""
+    require_dataset_role(db, user, dataset_id, "viewer")
     return dataset_out(db, ensure_time_columns(db, dataset_id))
 
 
 @router.delete("/{dataset_id}/notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
-def dismiss_note(dataset_id: int, note_id: str, db: DbSession) -> Response:
+def dismiss_note(dataset_id: int, note_id: str, db: DbSession, user: CurrentUser) -> Response:
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     notes = [n for n in dataset.notes or [] if n.get("id") != note_id]
     dataset.notes = notes or None
@@ -198,8 +216,13 @@ def dismiss_note(dataset_id: int, note_id: str, db: DbSession) -> Response:
 
 
 @router.put("/{dataset_id}", response_model=DatasetOut, responses=QUERY_ERROR_RESPONSES)
-def update_dataset(dataset_id: int, payload: DatasetUpdate, db: DbSession) -> DatasetOut:
+def update_dataset(
+    dataset_id: int, payload: DatasetUpdate, db: DbSession, user: CurrentUser
+) -> DatasetOut:
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
+    if payload.sql is not None:
+        check_uploads_sql(db, user, dataset.connection, payload.sql)
     name = payload.name.strip()
     check_name_free(db, name, dataset.project_id, dataset_id)
 
@@ -244,9 +267,12 @@ def update_dataset(dataset_id: int, payload: DatasetUpdate, db: DbSession) -> Da
 
 
 @router.delete("/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_dataset(dataset_id: int, db: DbSession, drop_table: bool = False) -> Response:
+def delete_dataset(
+    dataset_id: int, db: DbSession, user: CurrentUser, drop_table: bool = False
+) -> Response:
     """With `drop_table` (datasets made from an uploaded file), its table in the Uploads
     database is dropped too, unless another dataset reads it."""
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     check_dataset_unused(db, dataset)
     table = dataset.table_name if drop_table and is_upload_dataset(dataset) else None
@@ -274,8 +300,9 @@ def delete_dataset(dataset_id: int, db: DbSession, drop_table: bool = False) -> 
 
 
 @router.post("/{dataset_id}/sync", response_model=SyncOut, responses=QUERY_ERROR_RESPONSES)
-def sync_dataset(dataset_id: int, db: DbSession) -> SyncOut:
+def sync_dataset(dataset_id: int, db: DbSession, user: CurrentUser) -> SyncOut:
     """Re-read the columns from the database, keeping the user's settings."""
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
     details = details_of(dataset)
     source = source_of(dataset)
@@ -296,8 +323,9 @@ def sync_dataset(dataset_id: int, db: DbSession) -> SyncOut:
 
 
 @router.get("/{dataset_id}/preview", response_model=PreviewOut, responses=QUERY_ERROR_RESPONSES)
-def preview_dataset(dataset_id: int, db: DbSession) -> PreviewOut:
+def preview_dataset(dataset_id: int, db: DbSession, user: CurrentUser) -> PreviewOut:
     """The first 100 rows: SELECT * FROM <dataset>."""
+    require_dataset_role(db, user, dataset_id, "editor")
     dataset = ensure_time_columns(db, dataset_id)
     details = details_of(dataset)
     source = source_of(dataset)
@@ -314,16 +342,21 @@ def preview_dataset(dataset_id: int, db: DbSession) -> PreviewOut:
 def column_values(
     dataset_id: int,
     db: DbSession,
+    user: CurrentUser,
     column: Annotated[str, Query(min_length=1, max_length=255)],
     q: Annotated[str | None, Query(max_length=200)] = None,
     filters: Annotated[str | None, Query(max_length=100_000)] = None,
     refresh: bool = False,
+    dashboard_id: int | None = None,
 ) -> ColumnValuesOut:
     """The distinct values of a column (at most 1000, sorted; `q` = contains, text columns
     only): the choices of a dashboard values filter. `filters`: a JSON list of dashboard
     filters (as sent to chart-data) that limit the values: the filters it depends on.
     Read-only via run_query, cached like chart data (10 minutes)."""
     parent_filters = parse_filters(filters)
+    if require_dataset_role(db, user, dataset_id, "viewer") == "viewer":
+        # A viewer only gets the choices of a values filter on a dashboard they can see.
+        check_values_access(db, user, dashboard_id, dataset_id, column, parent_filters)
     dataset = ensure_time_columns(db, dataset_id)
     return column_values_out(
         db, dataset, column, q, parent_filters, refresh=refresh, limit=MAX_COLUMN_VALUES
@@ -333,9 +366,12 @@ def column_values(
 @router.get(
     "/{dataset_id}/time-extent", response_model=TimeExtentOut, responses=QUERY_ERROR_RESPONSES
 )
-def dataset_time_extent(dataset_id: int, db: DbSession, column: str | None = None) -> TimeExtentOut:
+def dataset_time_extent(
+    dataset_id: int, db: DbSession, user: CurrentUser, column: str | None = None
+) -> TimeExtentOut:
     """MIN and MAX of a time column (default: the main time column), for "this dataset has
     data from A to B" when a chart's time range is empty. One aggregate row, via run_query."""
+    require_dataset_role(db, user, dataset_id, "viewer")
     dataset = ensure_time_columns(db, dataset_id)
     name = column or dataset.main_time_column
     if not name:

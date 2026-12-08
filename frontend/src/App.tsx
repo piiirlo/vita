@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } fr
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import type { CurrentUser } from "./api.ts";
 import { useAuth } from "./auth/auth.ts";
+import ForcePasswordChange from "./auth/ForcePasswordChange.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import Toaster from "./components/Toaster.tsx";
 import { SkeletonLines } from "./components/ui/skeleton.tsx";
@@ -18,6 +19,7 @@ import LoginPage from "./pages/LoginPage.tsx";
 import NotFoundPage from "./pages/NotFoundPage.tsx";
 import ProjectPage from "./pages/ProjectPage.tsx";
 import StatusPage from "./pages/StatusPage.tsx";
+import UsersPage from "./pages/UsersPage.tsx";
 import { innerPath, projectIdOf } from "./projects/paths.ts";
 import ProjectProvider from "./projects/ProjectProvider.tsx";
 import { PageReveal } from "./motion/PageReveal.tsx";
@@ -68,6 +70,14 @@ export default function App() {
     const here = location.pathname + location.search;
     const next = here === "/" ? "" : `?next=${encodeURIComponent(here)}`;
     return <Navigate to={`/login${next}`} replace />;
+  }
+  if (state.user.must_change_password) {
+    return (
+      <>
+        <ForcePasswordChange user={state.user} />
+        <Toaster />
+      </>
+    );
   }
   return <Shell user={state.user} />;
 }
@@ -132,7 +142,7 @@ function Shell({ user }: { user: CurrentUser }) {
     <TooltipProvider delayDuration={300}>
       <ProjectProvider id={projectId}>
         <div className="app-shell" ref={shell}>
-          <Rail username={user.username} />
+          <Rail username={user.name || user.username} isAdmin={user.is_admin} />
 
           <main className={fullScreen ? `page-full${chartEditor ? " page-chart" : ""}` : dashboard ? "page-wide" : "page"}>
             <TopBar />
@@ -147,6 +157,7 @@ function Shell({ user }: { user: CurrentUser }) {
                   {pageRoutes("/projects/:projectId")}
                   {pageRoutes("")}
                   <Route path="/status" element={<StatusPage />} />
+                  <Route path="/users" element={<UsersPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </PageReveal>

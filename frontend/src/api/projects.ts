@@ -22,6 +22,8 @@ export type Project = {
   dashboards: { id: number; name: string; chart_count: number }[];
   /** The unfinished setup wizard (see setup/draft.ts); null = none. */
   setup_draft?: Record<string, unknown> | null;
+  /** The current user's role in it (an admin is an owner everywhere). */
+  role?: "viewer" | "editor" | "owner";
   created_at: string;
   updated_at: string;
 };

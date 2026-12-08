@@ -28,6 +28,8 @@ import type { DatasetCache } from "./tileData.ts";
 
 type Props = {
   defs: DashboardFilterDef[];
+  /** The dashboard (Viewers list a values filter's choices only through it). */
+  dashboardId?: number;
   values: FilterValues;
   editing: boolean;
   datasets: DatasetCache;
@@ -49,6 +51,7 @@ type Props = {
 export default function FilterBar({
   defs,
   values,
+  dashboardId,
   editing,
   datasets,
   onChange,
@@ -82,7 +85,7 @@ export default function FilterBar({
             </span>
           ))
         : defs.map((def) => (
-            <FilterControl key={def.id} def={def} defs={defs} values={values} datasets={datasets} onChange={(sel) => onChange(def.id, sel)} />
+            <FilterControl key={def.id} dashboardId={dashboardId} def={def} defs={defs} values={values} datasets={datasets} onChange={(sel) => onChange(def.id, sel)} />
           ))}
       {!editing &&
         cross.map((f) => {
@@ -124,6 +127,8 @@ export default function FilterBar({
 
 type ControlProps = {
   def: DashboardFilterDef;
+  /** Viewers may only list a values filter's choices for its dashboard (Part 18). */
+  dashboardId?: number;
   defs: DashboardFilterDef[];
   values: FilterValues;
   datasets: DatasetCache;
@@ -278,7 +283,7 @@ function RangeControl({ def, value, onChange }: { def: DashboardFilterDef; value
   );
 }
 
-function ValuesControl({ def, defs, values, datasets, onChange }: ControlProps) {
+function ValuesControl({ def, defs, values, datasets, onChange, dashboardId }: ControlProps) {
   const value = values[def.id];
   const parents = parentFilters(def, defs, values);
   const [labels, setLabels] = useState<Record<string, string> | null>(null);
@@ -296,7 +301,7 @@ function ValuesControl({ def, defs, values, datasets, onChange }: ControlProps) 
   }, [datasets, def.dataset_id, def.column]);
   return (
     <Popover def={def} active={selected.length > 0} summary={selectionText(def, value, labels)}>
-      <ValuesPicker def={def} parents={parents} parentNames={parents.map((p) => filterLabel(defs.find((d) => d.id === p.id)!))} selected={selected} labels={labels} onChange={(vals) => onChange(vals.length ? { values: vals } : {})} />
+      <ValuesPicker def={def} dashboardId={dashboardId} parents={parents} parentNames={parents.map((p) => filterLabel(defs.find((d) => d.id === p.id)!))} selected={selected} labels={labels} onChange={(vals) => onChange(vals.length ? { values: vals } : {})} />
     </Popover>
   );
 }
@@ -306,6 +311,7 @@ const keyOf = (v: FilterScalar) => JSON.stringify(v);
 /** Search + checkboxes over the column's distinct values (loaded when the panel opens). */
 function ValuesPicker({
   def,
+  dashboardId,
   parents,
   parentNames,
   selected,
@@ -313,6 +319,7 @@ function ValuesPicker({
   onChange,
 }: {
   def: DashboardFilterDef;
+  dashboardId?: number;
   /** The current values of the filters it depends on (they limit the choices). */
   parents: AppliedDashboardFilter[];
   parentNames: string[];
@@ -336,7 +343,7 @@ function ValuesPicker({
   useEffect(() => {
     if (def.dataset_id === null || !def.column) return;
     const controller = new AbortController();
-    getColumnValues(def.dataset_id, def.column, query, controller.signal, JSON.parse(parentsKey) as AppliedDashboardFilter[]).then(
+    getColumnValues(def.dataset_id, def.column, query, controller.signal, JSON.parse(parentsKey) as AppliedDashboardFilter[], dashboardId).then(
       (res) => {
         setOptions(res.values);
         if (!query) setTruncated(res.truncated);
@@ -347,7 +354,7 @@ function ValuesPicker({
       },
     );
     return () => controller.abort();
-  }, [def.dataset_id, def.column, query, parentsKey]);
+  }, [def.dataset_id, def.column, query, parentsKey, dashboardId]);
 
   const chosen = new Set(selected.map(keyOf));
   const needle = search.trim().toLowerCase();

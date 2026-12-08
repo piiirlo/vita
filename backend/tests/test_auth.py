@@ -66,7 +66,8 @@ def test_health_is_open(anon_client: TestClient) -> None:
 def test_login_me_logout(anon_client: TestClient) -> None:
     response = login(anon_client)
     assert response.status_code == 200
-    assert response.json() == {"username": TEST_USERNAME}
+    assert response.json()["username"] == TEST_USERNAME
+    assert "password_hash" not in response.json()
     cookie = response.headers["set-cookie"]
     assert "vita_session=" in cookie
     assert "HttpOnly" in cookie
@@ -74,7 +75,7 @@ def test_login_me_logout(anon_client: TestClient) -> None:
     assert f"Max-Age={settings.vita_session_days * 86400}" in cookie
     assert "Secure" not in cookie  # localhost
 
-    assert anon_client.get("/api/auth/me").json() == {"username": TEST_USERNAME}
+    assert anon_client.get("/api/auth/me").json()["username"] == TEST_USERNAME
     assert anon_client.get("/api/charts").status_code == 200
 
     assert anon_client.post("/api/auth/logout").status_code == 204

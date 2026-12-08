@@ -18,9 +18,11 @@ import { SkeletonLines } from "../components/ui/skeleton.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import { errorText } from "../datasets/format.ts";
 import DeleteProjectDialog from "../projects/DeleteProjectDialog.tsx";
+import MembersPanel from "../projects/MembersPanel.tsx";
 import NameDialog from "../projects/NameDialog.tsx";
 import { projectHome, projectPath } from "../projects/paths.ts";
 import { useProject } from "../projects/projectContext.ts";
+import { atLeast, useRole } from "../projects/roles.ts";
 import { plural } from "../projects/text.ts";
 
 const DB_NAMES = { postgresql: "PostgreSQL", mysql: "MySQL" } as const;
@@ -37,11 +39,20 @@ export default function ProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"dashboard" | "rename" | "delete" | null>(null);
 
+  const role = useRole();
+  const canEdit = atLeast(role, "editor");
+  const isOwner = atLeast(role, "owner");
+
   useEffect(() => {
-    Promise.all([listDashboards(), listConnections(), listDatasets()])
+    if (role === null) return; // the project (and the user's role in it) is loading
+    // Viewers only see dashboards: connections and datasets are for editors.
+    const data = role === "viewer"
+      ? Promise.all([listDashboards(), Promise.resolve<Connection[]>([]), Promise.resolve<DatasetListItem[]>([])])
+      : Promise.all([listDashboards(), listConnections(), listDatasets()]);
+    data
       .then(([dashboards, connections, datasets]) => setData({ dashboards, connections, datasets }))
       .catch((err: unknown) => setError(errorText(err)));
-  }, []);
+  }, [role]);
 
   if (!ctx) return null;
   if (ctx.error) return <ErrorAlert>{ctx.error}</ErrorAlert>;
@@ -87,12 +98,12 @@ export default function ProjectPage() {
             </p>
           )}
         </div>
-        {data && !hasData && (
+        {data && !hasData && canEdit && (
           <Link to={setupPath} className="button primary pill">
             {draft ? "Resume setup" : "Connect data"}
           </Link>
         )}
-        {project && (
+        {project && isOwner && (
           <DropdownMenu>
             <DropdownMenuTrigger className="icon" aria-label="Project actions">
               <MoreHorizontal size={18} aria-hidden />
@@ -113,7 +124,7 @@ export default function ProjectPage() {
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {!data && !error && <SkeletonLines lines={3} label="Loading the project…" className="max-w-xl" />}
-      {data && hasData && draft && (
+      {data && hasData && draft && canEdit && (
         <p className="setup-resume" role="note">
           The setup isn't finished.
           <Link to={setupPath} className="button ghost pill small">
@@ -126,7 +137,7 @@ export default function ProjectPage() {
         <>
           <div className="project-section">
             <h2>Dashboards</h2>
-            {hasData && (
+            {hasData && canEdit && (
               <button type="button" className="primary pill small" onClick={() => setDialog("dashboard")}>
                 <Plus size={16} strokeWidth={2.4} aria-hidden />
                 New dashboard
@@ -147,7 +158,9 @@ export default function ProjectPage() {
                 </span>
               </Link>
             ))}
-            {hasData ? (
+            {!canEdit ? (
+              data.dashboards.length === 0 && <p className="muted">No dashboards in this project yet.</p>
+            ) : hasData ? (
               <button type="button" className="new-dash" onClick={() => setDialog("dashboard")}>
                 <span className="plus-circle" aria-hidden>
                   <Plus size={20} strokeWidth={2.4} />
@@ -209,6 +222,8 @@ export default function ProjectPage() {
           )}
         </>
       )}
+
+      {isOwner && <MembersPanel projectId={ctx.id} />}
 
       {dialog === "dashboard" && project && (
         <NameDialog

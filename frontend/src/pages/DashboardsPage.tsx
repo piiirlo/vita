@@ -18,9 +18,11 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import PageHeader from "../shell/PageHeader.tsx";
 import { projectPath } from "../projects/paths.ts";
+import { atLeast, useRole } from "../projects/roles.ts";
 
 export default function DashboardsPage() {
   usePageTitle("Dashboards");
+  const canEdit = atLeast(useRole(), "editor");
   const navigate = useNavigate();
   const location = useLocation();
   const askedToCreate = (location.state as { createDashboard?: boolean } | null)?.createDashboard === true;
@@ -85,9 +87,11 @@ export default function DashboardsPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              New dashboard
-            </Button>
+            {canEdit && (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                New dashboard
+              </Button>
+            )}
           </>
         }
       />
@@ -103,9 +107,11 @@ export default function DashboardsPage() {
             icon={LayoutDashboard}
             title="No dashboards yet"
             action={
-              <Button variant="primary" onClick={() => setCreating(true)}>
-                New dashboard
-              </Button>
+              canEdit ? (
+                <Button variant="primary" onClick={() => setCreating(true)}>
+                  New dashboard
+                </Button>
+              ) : undefined
             }
           >
             Put your charts side by side on a grid.
@@ -131,6 +137,7 @@ export default function DashboardsPage() {
                   <span title={new Date(d.updated_at).toLocaleString()}>{relativeTime(d.updated_at)}</span>
                 </div>
               </div>
+              {canEdit && (
               <div className="list-card-actions">
                 <button onClick={() => void duplicate(d)} aria-label={`Duplicate ${d.name}`}>
                   Duplicate
@@ -139,6 +146,7 @@ export default function DashboardsPage() {
                   Delete
                 </button>
               </div>
+              )}
             </article>
           ))}
         </div>

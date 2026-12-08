@@ -15,6 +15,7 @@ from app.api import (
     query,
     saved_queries,
     uploads,
+    users,
 )
 from app.auth import ensure_admin_user
 from app.config import settings
@@ -65,3 +66,4 @@ app.include_router(
 app.include_router(
     uploads.router, prefix="/api/uploads", tags=["uploads"], dependencies=login_required
 )
+app.include_router(users.router, prefix="/api/users", tags=["users"], dependencies=login_required)

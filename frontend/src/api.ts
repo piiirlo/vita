@@ -11,3 +11,4 @@ export * from "./api/health.ts";
 export * from "./api/projects.ts";
 export * from "./api/queries.ts";
 export * from "./api/uploads.ts";
+export * from "./api/users.ts";

@@ -8,10 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.connections import get_connection_or_404, saved_connection_details
+from app.api.auth import CurrentUser
+from app.api.connections import connection_for, get_connection_or_404, saved_connection_details
 from app.db import get_db
 from app.engines import ConnectionDetails
 from app.models import QueryHistory
+from app.permissions import check_uploads_sql
 from app.query import DEFAULT_LIMIT, DEFAULT_TIMEOUT_SECONDS, QueryError, run_query
 from app.query.cancel import cancel_run, tracked
 from app.schemas.query import (
@@ -34,15 +36,20 @@ DbSession = Annotated[Session, Depends(get_db)]
     response_model=QueryResultOut,
     responses={400: {"description": "The query failed", "model": QueryErrorOut}},
 )
-def post_query(payload: QueryRequest, db: DbSession) -> QueryResultOut:
-    conn = get_connection_or_404(db, payload.connection_id)
+def post_query(payload: QueryRequest, db: DbSession, user: CurrentUser) -> QueryResultOut:
+    """SQL Lab: editors and owners of the connection's project."""
+    conn = connection_for(db, user, payload.connection_id)
+    check_uploads_sql(db, user, conn, payload.sql)
     details = saved_connection_details(conn)
     connection_id = conn.id
+    user_id = user.id
     db.close()  # don't hold a metadata-DB connection while the query runs
 
     started_at = datetime.now(UTC)
     started = time.perf_counter()
-    entry = QueryHistory(connection_id=connection_id, sql=payload.sql, started_at=started_at)
+    entry = QueryHistory(
+        connection_id=connection_id, sql=payload.sql, started_at=started_at, user_id=user_id
+    )
     try:
         with tracked(payload.run_id, connection_id) as on_start:
             result = run_query(
@@ -91,11 +98,15 @@ def _log(db: Session, entry: QueryHistory) -> None:
 @router.get("/query-history", response_model=QueryHistoryPage)
 def get_query_history(
     db: DbSession,
+    user: CurrentUser,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     connection_id: int | None = None,
 ) -> QueryHistoryPage:
+    """The user's own runs (an admin sees everyone's)."""
     base = select(QueryHistory)
+    if not user.is_admin:
+        base = base.where(QueryHistory.user_id == user.id)
     if connection_id is not None:
         base = base.where(QueryHistory.connection_id == connection_id)
 

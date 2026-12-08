@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -69,7 +69,12 @@ def set_password(user: User, password: str) -> None:
 
 
 def authenticate(db: Session, username: str, password: str) -> User | None:
-    user = db.scalar(select(User).where(User.username == username.strip()))
+    """The user for a username (or email) and password. Disabled users are returned too:
+    the caller says so, only after the right password."""
+    login = username.strip()
+    user = db.scalar(select(User).where(User.username == login))
+    if user is None and "@" in login:
+        user = db.scalar(select(User).where(func.lower(User.email) == login.lower()))
     if user is None:
         verify_password(_DUMMY_HASH, password)
         return None
@@ -115,6 +120,11 @@ def end_other_sessions(db: Session, user_id: int, keep_session_id: int) -> None:
     db.execute(
         delete(UserSession).where(UserSession.user_id == user_id, UserSession.id != keep_session_id)
     )
+
+
+def end_all_sessions(db: Session, user_id: int) -> None:
+    """Log a user out everywhere (disabled, or a password reset by an admin)."""
+    db.execute(delete(UserSession).where(UserSession.user_id == user_id))
 
 
 # ---------- failed-login throttling ----------
@@ -181,7 +191,14 @@ def ensure_admin_user(session_factory: sessionmaker[Session]) -> None:
                 "VITA_ADMIN_PASSWORD is not acceptable: %s The admin was not created.", problem
             )
             return
-        db.add(User(username=username, password_hash=hash_password(password)))
+        db.add(
+            User(
+                username=username,
+                name=username,
+                password_hash=hash_password(password),
+                is_admin=True,
+            )
+        )
         try:
             db.commit()
         except IntegrityError:

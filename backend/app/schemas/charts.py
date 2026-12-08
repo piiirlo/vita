@@ -206,6 +206,10 @@ class ChartDataRequest(BaseModel):
     refresh: bool = False
     # Lets an unmounted tile stop its query on the database (POST /api/query/cancel).
     run_id: RunId | None = None
+    # A dashboard tile: the saved chart and its dashboard. Required for Viewers (Part 18),
+    # who may only load saved charts of dashboards they can see.
+    chart_id: int | None = None
+    dashboard_id: int | None = None
 
 
 class ChartDataOut(QueryResultOut):
