@@ -158,6 +158,20 @@ describe("cross filters", () => {
       { id: "x_c1_0", kind: "values", column: "status", values: ["shipped"] },
     ]);
   });
+
+  it("a clicked period becomes a time filter on its column, as a chip (Part 17)", () => {
+    const march = [{ column: "order_date", values: [], period: { start: "2026-03-01", end: "2026-03-31", grain: "month" as const } }];
+    const cross = [{ tile: "c1", conditions: march }];
+    expect(readCrossFilters(writeCrossFilters(new URLSearchParams(), cross))).toEqual(cross);
+    expect(readCrossFilters(new URLSearchParams({ xf: JSON.stringify([{ tile: "c1", conditions: [{ ...march[0], period: { start: "x" } }] }]) }))).toEqual([]);
+    const other = crossFiltersFor(cross, "c2");
+    expect(other.defs.map((d) => d.label)).toEqual(["order_date: Mar 2026"]);
+    expect(filtersForChart(other.defs, other.values, 2, DATASET)).toEqual([
+      { id: "x_c1_0", kind: "time", column: "order_date", time_range: { kind: "custom", start: "2026-03-01", end: "2026-03-31" } },
+    ]);
+    // A dataset without that time column isn't targeted.
+    expect(filtersForChart(other.defs, other.values, 9, NO_TIME)).toEqual([]);
+  });
 });
 
 describe("dependent filters", () => {

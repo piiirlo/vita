@@ -1,17 +1,21 @@
+import logging
 import time
 from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.connections import get_connection_or_404, saved_connection_details
 from app.db import get_db
+from app.engines import ConnectionDetails
 from app.models import QueryHistory
 from app.query import DEFAULT_LIMIT, DEFAULT_TIMEOUT_SECONDS, QueryError, run_query
+from app.query.cancel import cancel_run, tracked
 from app.schemas.query import (
+    CancelRequest,
     QueryErrorOut,
     QueryHistoryItem,
     QueryHistoryPage,
@@ -20,6 +24,7 @@ from app.schemas.query import (
 )
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -39,12 +44,14 @@ def post_query(payload: QueryRequest, db: DbSession) -> QueryResultOut:
     started = time.perf_counter()
     entry = QueryHistory(connection_id=connection_id, sql=payload.sql, started_at=started_at)
     try:
-        result = run_query(
-            details,
-            payload.sql,
-            limit=payload.limit or DEFAULT_LIMIT,
-            timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
-        )
+        with tracked(payload.run_id, connection_id) as on_start:
+            result = run_query(
+                details,
+                payload.sql,
+                limit=payload.limit or DEFAULT_LIMIT,
+                timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+                on_start=on_start,
+            )
     except QueryError as error:
         entry.status = "error"
         entry.error_message = error.message
@@ -59,6 +66,21 @@ def post_query(payload: QueryRequest, db: DbSession) -> QueryResultOut:
     entry.duration_ms = result.duration_ms
     _log(db, entry)
     return QueryResultOut.model_validate(asdict(result))
+
+
+@router.post("/query/cancel", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_query(payload: CancelRequest, db: DbSession) -> Response:
+    """Stop a run (SQL Lab's Stop, a chart tile that went away) on its database. Always 204:
+    a run that already ended (or hasn't started) needs nothing more from the browser."""
+
+    def details_for(connection_id: int) -> ConnectionDetails:
+        return saved_connection_details(get_connection_or_404(db, connection_id))
+
+    try:
+        cancel_run(db, payload.run_id, details_for)
+    except Exception:  # the database is unreachable, the session ended: nothing to stop
+        log.warning("Couldn't cancel run %s", payload.run_id, exc_info=True)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _log(db: Session, entry: QueryHistory) -> None:

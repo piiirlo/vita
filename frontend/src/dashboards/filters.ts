@@ -10,6 +10,7 @@ import type {
   FilterSelection,
 } from "../api.ts";
 import { sameSelection as sameCross, type CrossCondition, type CrossSelection } from "../charts/crossSelect.ts";
+import { formatBucket } from "../charts/format.ts";
 import { TIME_RANGES } from "../charts/timeRanges.ts";
 
 /** Current selection of every filter, by filter id. */
@@ -119,6 +120,8 @@ const usable = (dataset: Dataset, name: string | null) =>
  * last word: a chart-data response lists the filters it applied). */
 export function datasetFits(def: DashboardFilterDef, dataset: Dataset): boolean {
   if (def.kind === "time") {
+    // A time cross filter names its column; the filter bar's uses each chart's own.
+    if (def.column) return !!usable(dataset, def.column)?.is_temporal;
     return dataset.columns.some((c) => c.is_temporal && !c.is_missing && !c.is_hidden);
   }
   const col = usable(dataset, def.column);
@@ -214,7 +217,10 @@ export const CROSS_PARAM = "xf";
 
 function validCondition(c: unknown): c is CrossCondition {
   const cond = c as CrossCondition;
-  return !!cond && typeof cond.column === "string" && Array.isArray(cond.values);
+  if (!cond || typeof cond.column !== "string" || !Array.isArray(cond.values)) return false;
+  if (cond.period === undefined) return true;
+  const day = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  return !!cond.period && day(cond.period.start) && day(cond.period.end) && typeof cond.period.grain === "string";
 }
 
 /** The cross filters in the URL (?xf=<json>); broken ones are ignored. */
@@ -249,6 +255,10 @@ export function toggleCross(cross: CrossFilter[], tile: string, selection: Cross
 }
 
 export function crossText(condition: CrossCondition): string {
+  if (condition.period) {
+    const { start, end, grain } = condition.period;
+    return `${condition.column}: ${grain === "raw" || grain === "day" || grain === "week" ? (start === end ? start : `${start} – ${end}`) : formatBucket(start, grain)}`;
+  }
   const values = condition.values.map((v) => scalarText(v));
   return `${condition.column}: ${values.length <= 2 ? values.join(", ") : `${values.length} values`}`;
 }
@@ -262,6 +272,13 @@ export function crossFiltersFor(cross: CrossFilter[], tile: string | null): { de
     if (f.tile === tile) continue;
     f.conditions.forEach((c, i) => {
       const id = `x_${f.tile}_${i}`;
+      if (c.period) {
+        // A time period: a time filter on that column (charts timed on another column, or
+        // without it, aren't filtered by it).
+        defs.push({ id, kind: "time", label: crossText(c), column: c.column, dataset_id: null, targets: null, default: {}, depends_on: [] });
+        values[id] = { time_range: { kind: "custom", start: c.period.start, end: c.period.end } };
+        return;
+      }
       defs.push({ id, kind: "values", label: crossText(c), column: c.column, dataset_id: null, targets: null, default: {}, depends_on: [] });
       values[id] = { values: c.values };
     });

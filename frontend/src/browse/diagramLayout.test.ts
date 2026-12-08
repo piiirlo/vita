@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { SchemaDiagram } from "../api.ts";
 import { SALES, col } from "./testData.ts";
-import { CARD_WIDTH, cardHeight, centerOn, fitAll, layoutDiagram, neighbors, quoteIdentifier, searchTables, selectAllSql } from "./diagramLayout.ts";
+import {
+  CARD_WIDTH,
+  cardHeight,
+  centerOn,
+  fitAll,
+  layoutDiagram,
+  neighbors,
+  quoteIdentifier,
+  searchTables,
+  selectAllSql,
+  suggestLinks,
+  withSuggestedLinks,
+} from "./diagramLayout.ts";
 
 const overlaps = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -73,5 +85,43 @@ describe("diagram layout", () => {
     const fit = fitAll({ width: 3000, height: 1000 }, { width: 800, height: 600 });
     expect(fit.scale).toBeCloseTo((800 - 32) / 3000);
     expect(fitAll({ width: 100, height: 100 }, { width: 800, height: 600 }).scale).toBe(1);
+  });
+});
+
+describe("suggested links (Part 17)", () => {
+  const NO_KEYS: SchemaDiagram = { ...SALES, foreign_keys: [] };
+
+  it("guesses links from column names when no foreign key is declared", () => {
+    const links = suggestLinks(NO_KEYS).map((fk) => `${fk.table}.${fk.columns[0]} -> ${fk.referred_table}.${fk.referred_columns[0]}`);
+    expect(links.sort()).toEqual([
+      "order_items.order_id -> orders.id",
+      "order_items.product_id -> products.id",
+      "order_totals.order_id -> orders.id",
+      "orders.customer_id -> customers.id",
+    ]);
+    expect(suggestLinks(NO_KEYS).every((fk) => fk.suggested)).toBe(true);
+  });
+
+  it("knows plurals and spellings, and skips a table's own key and unknown names", () => {
+    const diagram: SchemaDiagram = {
+      schema_name: "s",
+      truncated: false,
+      foreign_keys: [],
+      tables: [
+        { name: "Categories", type: "table", columns: [col("ID", { primary_key: true })] },
+        { name: "address", type: "table", columns: [col("address_id", { primary_key: true })] },
+        { name: "items", type: "table", columns: [col("id"), col("CategoryID"), col("address_id"), col("warehouse_id"), col("item_id")] },
+      ],
+    };
+    const links = suggestLinks(diagram).map((fk) => `${fk.table}.${fk.columns[0]} -> ${fk.referred_table}.${fk.referred_columns[0]}`);
+    expect(links).toEqual(["items.CategoryID -> Categories.ID", "items.address_id -> address.address_id"]);
+  });
+
+  it("are used only without declared keys, drawn as suggested lines", () => {
+    expect(withSuggestedLinks(SALES)).toBe(SALES);
+    const layout = layoutDiagram(withSuggestedLinks(NO_KEYS), new Set());
+    expect(layout.edges).toHaveLength(4);
+    expect(layout.edges.every((e) => e.suggested && e.label.startsWith("Suggested: "))).toBe(true);
+    expect(neighbors(withSuggestedLinks(NO_KEYS), "orders")).toEqual(new Set(["customers", "order_items", "order_totals"]));
   });
 });

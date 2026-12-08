@@ -1,6 +1,6 @@
 /** Query engine, query history and saved queries: /api/query, /api/query-history, /api/saved-queries (types mirror backend/app/schemas). */
 
-import { inProject, json, request, withProject } from "./http.ts";
+import { cancellable, inProject, json, request, withProject } from "./http.ts";
 
 
 // ---------- query engine ----------
@@ -32,13 +32,16 @@ export function isQueryErrorDetail(value: unknown): value is QueryErrorDetail {
   return typeof value === "object" && value !== null && "kind" in value && "message" in value;
 }
 
-/** Throws ApiError; for failed queries `detail` is a QueryErrorDetail. Abort with `signal`. */
+/** Throws ApiError; for failed queries `detail` is a QueryErrorDetail. Aborting `signal` also
+ * stops the query on the database (`cancellable`). */
 export const runQuery = (connectionId: number, sql: string, limit?: number, signal?: AbortSignal) =>
-  request<QueryResult>("/api/query", {
-    method: "POST",
-    body: json({ connection_id: connectionId, sql, limit: limit ?? null }),
-    signal,
-  });
+  cancellable(signal, (runId) =>
+    request<QueryResult>("/api/query", {
+      method: "POST",
+      body: json({ connection_id: connectionId, sql, limit: limit ?? null, ...(runId ? { run_id: runId } : {}) }),
+      signal,
+    }),
+  );
 
 // ---------- query history ----------
 

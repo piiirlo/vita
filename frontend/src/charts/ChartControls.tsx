@@ -687,8 +687,8 @@ function DimensionSelect({
   );
 }
 
-/** The x axis of bar / combo / line / area charts: time (by grain) or one dimension (for line
- * and area: ordered categories, sorted by label). */
+/** The x axis of bar / combo / line / area charts: time (by grain), one dimension (for line
+ * and area: ordered categories, sorted by label) or a time part (in its natural order). */
 function XAxisSelect({
   query,
   dataset,
@@ -702,6 +702,8 @@ function XAxisSelect({
 }) {
   const grain = query.time?.grain ?? null;
   const timeColumn = dataset.columns.find((c) => c.name === (query.time?.column ?? dataset.main_time_column));
+  // Part 17: a time part on the x axis ("Order date · Day of week"), Monday first.
+  const timeParts = dimensionOptions(temporalColumns(dataset), { parts: ["day_of_week", "hour_of_day", "month_of_year"], raw: false });
   return (
     <label className="control">
       <span>X axis</span>
@@ -724,6 +726,15 @@ function XAxisSelect({
             {c.label || c.name}
           </option>
         ))}
+        {timeParts.length > 0 && (
+          <optgroup label="Time of week, day or year">
+            {timeParts.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </optgroup>
+        )}
       </select>
     </label>
   );

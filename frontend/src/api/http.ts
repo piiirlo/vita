@@ -57,6 +57,40 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+// ---------- stopping user-DB queries (Part 17) ----------
+
+export const CANCEL_PATH = "/api/query/cancel";
+
+function newRunId(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return `run-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Runs a user-DB query request under a fresh run id. If `signal` aborts while it is in
+ * flight (Stop, a newer run, the page or tile going away), the backend is told to cancel it
+ * on the database too (pg_cancel_backend / KILL QUERY), not only in the browser. Without a
+ * signal there is nothing to stop: no run id is sent. */
+export async function cancellable<T>(signal: AbortSignal | undefined, run: (runId: string | null) => Promise<T>): Promise<T> {
+  if (!signal) return run(null);
+  const runId = newRunId();
+  const onAbort = () => {
+    // Fire and forget; keepalive lets it leave even while the page unloads.
+    void fetch(CANCEL_PATH, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run_id: runId }),
+      keepalive: true,
+    }).catch(() => undefined);
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await run(runId);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export const json = (data: unknown): string => JSON.stringify(data);
 export const seg = encodeURIComponent;
 

@@ -1,15 +1,24 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.query import MAX_LIMIT
+
+RUN_ID_PATTERN = r"^[A-Za-z0-9_-]{8,64}$"
+RunId = Annotated[str, Field(pattern=RUN_ID_PATTERN)]
 
 
 class QueryRequest(BaseModel):
     connection_id: int
     sql: str = Field(min_length=1, max_length=100_000)
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
+    # Chosen by the browser, so "Stop" can cancel the query on the database (Part 17).
+    run_id: RunId | None = None
+
+
+class CancelRequest(BaseModel):
+    run_id: RunId
 
 
 class ResultColumnOut(BaseModel):

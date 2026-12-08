@@ -3777,6 +3777,30 @@ button.tile-menu-item {
   opacity: 0.25;
 }
 
+/* suggested links (no declared foreign keys): dashed, labeled "suggested" */
+.diagram-edge.is-suggested path {
+  stroke-dasharray: 6 5;
+}
+
+.diagram-edge text {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+}
+
+.diagram-edge.is-lit text {
+  fill: var(--accent-text);
+}
+
+.diagram-suggested-note {
+  margin: 0 0 8px;
+}
+
 /* tables: glide to their new place when the layout changes */
 .diagram-card {
   position: absolute;

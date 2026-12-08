@@ -12,6 +12,7 @@ import {
   neighbors,
   searchTables,
   selectAllSql,
+  withSuggestedLinks,
   type EdgeLine,
 } from "./diagramLayout.ts";
 import { projectPath } from "../projects/paths.ts";
@@ -45,12 +46,13 @@ export default function SchemaDiagram({ connectionId, dbType, schema }: Props) {
     setSelected(null);
     setExpanded(new Set());
     getSchemaDiagram(connectionId, schema, controller.signal)
-      .then(setDiagram)
+      .then((d) => setDiagram(withSuggestedLinks(d)))
       .catch((err: unknown) => !controller.signal.aborted && setError(err instanceof Error ? err.message : String(err)));
     return () => controller.abort();
   }, [connectionId, schema]);
 
   const layout = useMemo(() => (diagram ? layoutDiagram(diagram, expanded) : null), [diagram, expanded]);
+  const suggestedCount = layout ? layout.edges.filter((e) => e.suggested).length : 0;
 
   const viewportSize = () => ({ width: viewport.current?.clientWidth || 800, height: viewport.current?.clientHeight || 600 });
   const glide = useCallback((next: View) => {
@@ -186,6 +188,12 @@ export default function SchemaDiagram({ connectionId, dbType, schema }: Props) {
       {diagram.truncated && (
         <p className="alert alert-warning compact">Only the first {diagram.tables.length} tables (by name) are shown.</p>
       )}
+      {suggestedCount > 0 && (
+        <p className="muted small diagram-suggested-note" role="note">
+          This schema declares no foreign keys. The dashed lines are {suggestedCount} suggested {suggestedCount === 1 ? "link" : "links"} guessed
+          from column names (like customer_id → customers.id): check them before relying on them.
+        </p>
+      )}
 
       <div className="diagram-body">
         <div
@@ -302,11 +310,18 @@ function EdgePath({ edge, lit, dim }: { edge: EdgeLine; lit: boolean; dim: boole
   }
   const last = pts.at(-1)!;
   d += ` L ${last.x} ${last.y}`;
+  // Suggested links (Part 17) are dashed and say so in the middle of the line.
+  const mid = pts[Math.floor(pts.length / 2)]!;
   return (
-    <g className={`diagram-edge${lit ? " is-lit" : ""}${dim ? " is-dim" : ""}`}>
+    <g className={`diagram-edge${edge.suggested ? " is-suggested" : ""}${lit ? " is-lit" : ""}${dim ? " is-dim" : ""}`}>
       <title>{edge.label}</title>
       <path d={d} />
       <circle cx={pts[0]!.x} cy={pts[0]!.y} r={3.5} />
+      {edge.suggested && (
+        <text x={mid.x} y={mid.y - 6} textAnchor="middle">
+          suggested
+        </text>
+      )}
     </g>
   );
 }
@@ -401,6 +416,7 @@ function TablePanel({
                   {fk.referred_table}
                 </button>
                 <span className="mono muted">.{fk.referred_columns.join(", ")}</span>
+                {fk.suggested && <span className="tag">suggested</span>}
               </li>
             ))}
             {incoming.map((fk, i) => (
@@ -409,6 +425,7 @@ function TablePanel({
                   {fk.table}
                 </button>
                 <span className="mono muted">.{fk.columns.join(", ")}</span> → <span className="mono">{fk.referred_columns.join(", ")}</span>
+                {fk.suggested && <span className="tag">suggested</span>}
               </li>
             ))}
           </ul>

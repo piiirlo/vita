@@ -1,6 +1,6 @@
 /** Schema diagram: auto-layout with dagre, search and neighbors. Pure (unit-tested). */
 import { Graph, layout } from "@dagrejs/dagre";
-import type { DbType, SchemaDiagram } from "../api.ts";
+import type { DbType, DiagramForeignKey, DiagramTable, SchemaDiagram } from "../api.ts";
 import { quoteIdentifier } from "../lib/sqlIdent.ts";
 
 export const CARD_WIDTH = 230;
@@ -11,7 +11,54 @@ const ROW_HEIGHT = 22;
 export const MAX_SHOWN_COLUMNS = 16;
 
 export type NodeBox = { name: string; x: number; y: number; width: number; height: number };
-export type EdgeLine = { id: string; from: string; to: string; points: { x: number; y: number }[]; label: string };
+export type EdgeLine = { id: string; from: string; to: string; points: { x: number; y: number }[]; label: string; suggested?: boolean };
+
+// ---------- suggested links (Part 17) ----------
+
+/** The table names a column prefix may mean: customer -> customer, customers, (category ->)
+ * categories, (address ->) addresses. */
+function tableNamesFor(prefix: string): string[] {
+  const names = [prefix, `${prefix}s`, `${prefix}es`];
+  if (prefix.endsWith("y")) names.push(`${prefix.slice(0, -1)}ies`);
+  return names;
+}
+
+/** The column a link points at: the table's "id" column, else its single primary key. */
+function targetColumn(table: DiagramTable): string | null {
+  const id = table.columns.find((c) => c.name.toLowerCase() === "id");
+  if (id) return id.name;
+  const pk = table.columns.filter((c) => c.primary_key);
+  return pk.length === 1 ? pk[0]!.name : null;
+}
+
+/** Links guessed from column names when the schema declares no foreign keys:
+ * orders.customer_id -> customers.id (also "customerid", "customer_ID"; case-insensitive).
+ * Never a table to itself, never a column that is its own table's only primary key. */
+export function suggestLinks(diagram: SchemaDiagram): DiagramForeignKey[] {
+  const byName = new Map(diagram.tables.map((t) => [t.name.toLowerCase(), t]));
+  const out: DiagramForeignKey[] = [];
+  for (const table of diagram.tables) {
+    const ownKey = targetColumn(table);
+    for (const col of table.columns) {
+      const m = /^(.+?)_?id$/i.exec(col.name);
+      if (!m || col.name.toLowerCase() === "id" || col.name === ownKey) continue;
+      const prefix = m[1]!.toLowerCase().replace(/_$/, "");
+      const target = tableNamesFor(prefix).map((n) => byName.get(n)).find(Boolean);
+      if (!target || target.name === table.name) continue;
+      const to = targetColumn(target);
+      if (!to) continue;
+      out.push({ name: null, table: table.name, columns: [col.name], referred_schema: diagram.schema_name, referred_table: target.name, referred_columns: [to], suggested: true });
+    }
+  }
+  return out;
+}
+
+/** The diagram with suggested links in place of foreign keys when it declares none. */
+export function withSuggestedLinks(diagram: SchemaDiagram): SchemaDiagram {
+  if (diagram.foreign_keys.length > 0) return diagram;
+  const suggested = suggestLinks(diagram);
+  return suggested.length ? { ...diagram, foreign_keys: suggested } : diagram;
+}
 export type DiagramLayout = { nodes: Map<string, NodeBox>; edges: EdgeLine[]; width: number; height: number };
 
 /** Card height: a header, then a one-line summary (collapsed) or the columns (expanded). */
@@ -45,7 +92,8 @@ export function layoutDiagram(diagram: SchemaDiagram, expanded: ReadonlySet<stri
     const id = `fk${i}`;
     // Referenced table on the left, the table holding the key on the right.
     g.setEdge(fk.referred_table, fk.table, {}, id);
-    edges.push({ id, from: fk.table, to: fk.referred_table, points: [], label: `${fk.table}.${fk.columns.join(", ")} → ${fk.referred_table}.${fk.referred_columns.join(", ")}` });
+    const label = `${fk.table}.${fk.columns.join(", ")} → ${fk.referred_table}.${fk.referred_columns.join(", ")}`;
+    edges.push({ id, from: fk.table, to: fk.referred_table, points: [], label: fk.suggested ? `Suggested: ${label}` : label, ...(fk.suggested ? { suggested: true } : {}) });
   });
   if (g.nodeCount() > 0) layout(g);
 

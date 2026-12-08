@@ -4,6 +4,7 @@ import type { BarSeriesOption, EChartsOption, LineSeriesOption, SeriesOption } f
 import type { ChartDataResult, Dataset, MetricRef } from "../api.ts";
 import { hasTimeAxis, incompleteBuckets, metricFormatter, planLabels, type Coverage, type LabelPlan } from "./display.ts";
 import { bucketGrain, categoryLabel, toNumber } from "./format.ts";
+import { isTimePart, splitDim } from "./dimensions.ts";
 import { colorRules, pickSeriesColor, ruleFor, ruleMarker, ruledItem, rulesApply, type ToneColors } from "./colorRules.ts";
 import { dimensionLabel, metricLabel, metricName, type ChartState, type ComboSeries, type DisplayOptions } from "./model.ts";
 
@@ -227,11 +228,17 @@ export function cartesianLayout(state: ChartState, result: ChartDataResult, data
   const timeAxis = hasTimeAxis(state);
   const xColumn = timeAxis ? query.time!.column! : (query.dimensions[0] ?? "");
   let pivoted = pivot(result, xColumn, query.series, query.metrics, dataset);
+  // A time part ("@day_of_week", Part 17) is in its natural order (Monday first) unless the
+  // bar chart asks for another sort.
+  const timePart = !timeAxis && isTimePart(splitDim(xColumn, dataset).part);
   if ((vizType === "bar" || vizType === "combo") && !timeAxis && query.metrics[0]) {
-    pivoted = sortCategories(pivoted, display.sort ?? "value", query.metrics[0]);
+    // "label" without a label function = the raw values' order (1 = Monday ... 7).
+    pivoted = sortCategories(pivoted, display.sort ?? (timePart ? "label" : "value"), query.metrics[0]);
   }
-  // Line / area over a dimension: ordered categories, by their label.
-  if ((vizType === "line" || vizType === "area") && !timeAxis && query.metrics[0]) {
+  if ((vizType === "line" || vizType === "area") && timePart && query.metrics[0]) {
+    pivoted = sortCategories(pivoted, "label", query.metrics[0]);
+  } else if ((vizType === "line" || vizType === "area") && !timeAxis && query.metrics[0]) {
+    // Line / area over a dimension: ordered categories, by their label.
     pivoted = sortCategories(pivoted, "label", query.metrics[0], (v) => dimensionLabel(v, xColumn, dataset));
   }
   const ordered = sortSeries(pivoted.series, display.series_sort);

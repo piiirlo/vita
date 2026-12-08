@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import app.auth as auth_module
 import app.main as app_main
+import app.query.cancel as query_cancel
 from alembic import command
 from app.auth import hash_password
 from app.config import settings
@@ -56,7 +57,7 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
     with test_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE projects, uploads, chart_cache, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
+                "TRUNCATE projects, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
             )
         )
     return sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
@@ -100,6 +101,8 @@ def anon_client(
         db.commit()
     # Startup (admin user from env vars) must use the test database too.
     monkeypatch.setattr(app_main, "SessionLocal", session_factory)
+    # Running queries (Part 17) are tracked in their own sessions, outside the request's.
+    monkeypatch.setattr(query_cancel, "SessionLocal", session_factory)
     app.dependency_overrides[get_db] = override_get_db
     # "localhost": the session cookie isn't Secure, so it is sent back over http.
     with TestClient(app, base_url="http://localhost") as test_client:

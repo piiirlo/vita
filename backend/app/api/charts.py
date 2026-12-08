@@ -19,6 +19,7 @@ from app.charts.dashboard_filters import merge_dashboard_filters
 from app.db import get_db
 from app.models import Chart, Dashboard, DashboardChart, Dataset
 from app.query import DEFAULT_TIMEOUT_SECONDS, QueryError, run_query
+from app.query.cancel import tracked
 from app.schemas.charts import (
     ChartDashboardRef,
     ChartDataOut,
@@ -89,9 +90,14 @@ def chart_data(payload: ChartDataRequest, db: DbSession) -> ChartDataOut:
     db.close()  # don't hold a metadata-DB connection while the user DB is queried
 
     try:
-        result = run_query(
-            details, built.sql, limit=built.row_limit, timeout_seconds=DEFAULT_TIMEOUT_SECONDS
-        )
+        with tracked(payload.run_id, connection_id) as on_start:
+            result = run_query(
+                details,
+                built.sql,
+                limit=built.row_limit,
+                timeout_seconds=DEFAULT_TIMEOUT_SECONDS,
+                on_start=on_start,
+            )
     except QueryError as error:
         _query_error(error)
     if ttl > 0:

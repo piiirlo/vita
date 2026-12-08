@@ -127,6 +127,37 @@ def test_time_filter_uses_the_main_time_column_of_a_chart_without_one(
     assert result["range_end"] == "2025-01-31"
 
 
+MARCH = {"kind": "custom", "start": "2025-03-01", "end": "2025-03-31"}
+
+
+def test_time_cross_filter_applies_on_its_column(
+    client: TestClient, lines: int, expect: Callable[..., Any]
+) -> None:
+    """A clicked period (Part 17) names its column: a chart without a time spec is filtered
+    on it, a chart timed on it keeps its grain with the new range."""
+    f = {"id": "x", "kind": "time", "column": "order_date", "time_range": MARCH}
+    plain = data(client, lines, [f])
+    assert plain["dashboard_filters_applied"] == ["x"]
+    want = expect(
+        "SELECT COUNT(*) FROM lines WHERE order_date >= '2025-03-01' AND order_date < '2025-04-01'"
+    )
+    assert count(plain["rows"]) == want[0][0]
+    timed = data(client, lines, [f], time={"column": "order_date", "grain": "month",
+                                           "range": {"kind": "none"}})  # fmt: skip
+    assert timed["dashboard_filters_applied"] == ["x"]
+    assert (timed["range_start"], timed["range_end"]) == ("2025-03-01", "2025-03-31")
+
+
+def test_time_cross_filter_skips_charts_timed_on_another_column(
+    client: TestClient, lines: int
+) -> None:
+    other = {"id": "x", "kind": "time", "column": "shipped_at", "time_range": MARCH}
+    timed = data(client, lines, [other], time={"column": "order_date", "grain": None,
+                                               "range": {"kind": "none"}})  # fmt: skip
+    assert timed["dashboard_filters_applied"] == []
+    assert data(client, lines, [other])["dashboard_filters_applied"] == []  # no such column
+
+
 def test_chart_and_dashboard_filters_combine(
     client: TestClient, lines: int, expect: Callable[..., Any]
 ) -> None:

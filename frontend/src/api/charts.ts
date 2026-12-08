@@ -1,7 +1,7 @@
 /** Charts and chart data: /api/charts, /api/chart-data (types mirror backend/app/schemas). */
 
 import type { AppliedDashboardFilter } from "./dashboards.ts";
-import { inProject, json, request, withProject } from "./http.ts";
+import { cancellable, inProject, json, request, withProject } from "./http.ts";
 import type { QueryResult } from "./queries.ts";
 
 
@@ -136,7 +136,8 @@ export type ChartInput = {
   params: ChartParams;
 };
 
-/** Throws ApiError; invalid queries and failed queries have a QueryErrorDetail `detail`. */
+/** Throws ApiError; invalid queries and failed queries have a QueryErrorDetail `detail`.
+ * Aborting `signal` (a tile that unmounts, a newer load) also stops the query on the database. */
 export const fetchChartData = (
   vizType: VizType,
   query: ChartQuery,
@@ -144,17 +145,20 @@ export const fetchChartData = (
   cache: CacheOptions = {},
   dashboardFilters: AppliedDashboardFilter[] = [],
 ) =>
-  request<ChartDataResult>("/api/chart-data", {
-    method: "POST",
-    body: json({
-      viz_type: vizType,
-      query,
-      ...(dashboardFilters.length ? { dashboard_filters: dashboardFilters } : {}),
-      ...(cache.cacheTtl === undefined || cache.cacheTtl === null ? {} : { cache_ttl: cache.cacheTtl }),
-      ...(cache.refresh ? { refresh: true } : {}),
+  cancellable(signal, (runId) =>
+    request<ChartDataResult>("/api/chart-data", {
+      method: "POST",
+      body: json({
+        viz_type: vizType,
+        query,
+        ...(dashboardFilters.length ? { dashboard_filters: dashboardFilters } : {}),
+        ...(cache.cacheTtl === undefined || cache.cacheTtl === null ? {} : { cache_ttl: cache.cacheTtl }),
+        ...(cache.refresh ? { refresh: true } : {}),
+        ...(runId ? { run_id: runId } : {}),
+      }),
+      signal,
     }),
-    signal,
-  });
+  );
 
 export function listCharts(q?: string) {
   const params = new URLSearchParams();

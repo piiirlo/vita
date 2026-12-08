@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ChartDataResult, GenericType } from "../api.ts";
-import { countrySelection, crossSelection, sameSelection } from "./crossSelect.ts";
+import { countrySelection, crossSelection, sameSelection, timeSelection } from "./crossSelect.ts";
 import { adaptToViz, defaultQuery, type ChartState } from "./model.ts";
 import { cartesianLayout, pieSlices } from "./options.ts";
 import { treemapTree } from "./moreCharts.ts";
@@ -25,12 +25,28 @@ const result = (columns: string[], rows: unknown[][]): ChartDataResult => ({
 });
 
 describe("cross-filter selections", () => {
-  it("only plain columns select; date buckets and time parts are left out", () => {
-    expect(crossSelection([["status", "shipped"], ["order_date@month", "2026-01-01"]], DATASET)).toEqual([{ column: "status", values: ["shipped"] }]);
+  it("plain columns select their value, date buckets their period; time parts are left out", () => {
+    expect(crossSelection([["status", "shipped"], ["order_date@month", "2026-02-01"]], DATASET)).toEqual([
+      { column: "status", values: ["shipped"] },
+      { column: "order_date", values: [], period: { start: "2026-02-01", end: "2026-02-28", grain: "month" } },
+    ]);
     expect(crossSelection([["order_date@day_of_week", 1]], DATASET)).toBeNull();
     expect(crossSelection([[undefined, "x"]], DATASET)).toBeNull();
     // An empty value selects "(empty)".
     expect(crossSelection([["status", null]], DATASET)).toEqual([{ column: "status", values: [null] }]);
+  });
+
+  it("a point on a time axis selects its period (Part 17)", () => {
+    const period = (raw: unknown, grain: Parameters<typeof timeSelection>[2]) => timeSelection("order_date", raw, grain)?.[0]?.period;
+    expect(period("2024-02-01", "month")).toEqual({ start: "2024-02-01", end: "2024-02-29", grain: "month" });
+    expect(period("2026-03-02", "week")).toEqual({ start: "2026-03-02", end: "2026-03-08", grain: "week" });
+    expect(period("2026-10-01", "quarter")).toEqual({ start: "2026-10-01", end: "2026-12-31", grain: "quarter" });
+    expect(period("2026-01-01", "year")).toEqual({ start: "2026-01-01", end: "2026-12-31", grain: "year" });
+    expect(period("2026-03-05T14:30:00", "raw")).toEqual({ start: "2026-03-05", end: "2026-03-05", grain: "raw" });
+    expect(timeSelection("order_date", null, "month")).toBeNull();
+    expect(timeSelection(null, "2026-01-01", "month")).toBeNull();
+    expect(sameSelection(timeSelection("order_date", "2026-01-01", "month"), timeSelection("order_date", "2026-01-01", "month"))).toBe(true);
+    expect(sameSelection(timeSelection("order_date", "2026-01-01", "month"), timeSelection("order_date", "2026-02-01", "month"))).toBe(false);
   });
 
   it("a country selects every value that matched it", () => {

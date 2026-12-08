@@ -19,6 +19,7 @@ QueryErrorKind = Literal[
     "not_found",  # unknown table / column / function / schema
     "permission",
     "timeout",
+    "cancelled",  # stopped by the user (Part 17)
     "connection",
     "other",
 ]
@@ -97,6 +98,8 @@ def explain(kind: str, text: str) -> tuple[str, str | None] | None:
             "SUM(amount) / NULLIF(SUM(quantity), 0).",
         )
     match kind:
+        case "cancelled":
+            return "The query was stopped", None
         case "syntax":
             return (
                 "The SQL has a syntax error",

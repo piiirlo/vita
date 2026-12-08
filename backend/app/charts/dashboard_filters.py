@@ -6,7 +6,9 @@ can take it, so the existing builder turns it into SQL (sqlglot literals, the sa
 rules as chart filters) and the cache key (built from the final SQL) changes with it:
 
 - time:   replaces the chart's own time range, on the chart's own time column (or the
-          dataset's main one); skipped when there is none.
+          dataset's main one); skipped when there is none. With a `column` (a time
+          cross filter: a clicked period), only on that column: charts timed on another
+          column are skipped, charts without a time spec get one on it.
 - values: `column IN (values)` (a null in the list also matches empty values); skipped
           when the dataset has no usable column of that name, or the values don't fit
           its type.
@@ -70,7 +72,15 @@ def _fits(filters: list[Filter], col: DatasetColumn) -> bool:
 
 def _time(query: ChartQuery, dataset: Dataset, f: AppliedDashboardFilter, db_type: str) -> bool:
     assert f.time_range is not None
-    name = (query.time.column if query.time else None) or dataset.main_time_column
+    own = query.time.column if query.time else None
+    if own is None and query.time is not None and query.time.grain is not None:
+        own = dataset.main_time_column  # a time axis on the default column
+    if f.column is not None:
+        if own is not None and own != f.column:
+            return False
+        name: str | None = f.column
+    else:
+        name = own or dataset.main_time_column
     col = _usable(dataset, name)
     if col is None or not col.is_temporal:
         return False

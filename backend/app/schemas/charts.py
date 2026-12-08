@@ -6,7 +6,7 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.query import MAX_LIMIT
-from app.schemas.query import QueryResultOut
+from app.schemas.query import QueryResultOut, RunId
 
 # Longest allowed cache lifetime (a day).
 MAX_CACHE_TTL = 86_400
@@ -204,6 +204,8 @@ class ChartDataRequest(BaseModel):
     cache_ttl: int | None = Field(default=None, ge=0, le=MAX_CACHE_TTL)
     # "Refresh": skip the cache (and store the fresh result).
     refresh: bool = False
+    # Lets an unmounted tile stop its query on the database (POST /api/query/cancel).
+    run_id: RunId | None = None
 
 
 class ChartDataOut(QueryResultOut):

@@ -59,8 +59,10 @@ function json({ status = 200, body }: Reply): Response {
   });
 }
 
-function mockApi(queryReply: Reply = { body: RESULT }) {
+/** `"hang"`: the query never answers (until aborted), like a slow query. */
+function mockApi(queryReply: Reply | "hang" = { body: RESULT }) {
   const queries: unknown[] = [];
+  const cancels: unknown[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/connections") return json({ body: [CONNECTION] });
@@ -73,14 +75,23 @@ function mockApi(queryReply: Reply = { body: RESULT }) {
       return json({ body: { items: [], total: 0, limit: 50, offset: 0 } });
     }
     if (url.startsWith("/api/saved-queries")) return json({ body: [] });
+    if (url === "/api/query/cancel") {
+      cancels.push(JSON.parse(String(init?.body)));
+      return new Response(null, { status: 204 });
+    }
     if (url === "/api/query") {
       queries.push(JSON.parse(String(init?.body)));
+      if (queryReply === "hang") {
+        return new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+        );
+      }
       return json(queryReply);
     }
     return json({ status: 404, body: { detail: `unexpected ${url}` } });
   });
   vi.stubGlobal("fetch", fetchMock);
-  return { queries };
+  return { queries, cancels };
 }
 
 function renderPage() {
@@ -126,7 +137,22 @@ describe("SQL Lab page", () => {
     expect(screen.getByText("42 ms")).toBeInTheDocument();
     // Column type in the header.
     expect(screen.getByRole("columnheader", { name: /shipped\s*date/ })).toBeInTheDocument();
-    expect(queries).toEqual([{ connection_id: 1, sql: "SELECT * FROM sales.orders", limit: 1000 }]);
+    // Each run carries a run id, so Stop can cancel it on the database (Part 17).
+    expect(queries).toHaveLength(1);
+    const { run_id: runId, ...body } = queries[0] as { run_id: string };
+    expect(body).toEqual({ connection_id: 1, sql: "SELECT * FROM sales.orders", limit: 1000 });
+    expect(runId).toMatch(/^run-[0-9a-f]{24}$/);
+  });
+
+  it("Stop cancels the query on the database too (Part 17)", async () => {
+    const { queries, cancels } = mockApi("hang");
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("SQL editor"), { target: { value: "SELECT pg_sleep(60)" } });
+    fireEvent.click(screen.getByRole("button", { name: /Run/ }));
+    await waitFor(() => expect(queries).toHaveLength(1));
+    fireEvent.click(screen.getAllByRole("button", { name: /Stop/ })[0]!);
+    const runId = (queries[0] as { run_id: string }).run_id;
+    await waitFor(() => expect(cancels).toEqual([{ run_id: runId }]));
   });
 
   it("sorts by clicking a column header", async () => {

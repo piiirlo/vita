@@ -408,3 +408,21 @@ class Upload(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RunningQuery(Base):
+    """A user-DB query in progress that the browser can stop (Part 17): its run id (chosen by
+    the browser) and the database session running it (Postgres backend pid, MySQL thread
+    id). Stored in the DB so a Stop sent to another backend worker still finds it. A row
+    with `cancelled` and no `backend_id` is a Stop that came before the query started."""
+
+    __tablename__ = "running_queries"
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    # None: a Stop that came first (the query fills it in, sees `cancelled` and doesn't run).
+    connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), nullable=True
+    )
+    backend_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    cancelled: Mapped[bool] = mapped_column(default=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

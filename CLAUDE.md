@@ -46,6 +46,9 @@ One part at a time, in order:
     name, values in the URL, defaults; cross-filtering; dependent values filters *(done)*
 16. **Visual redesign ("Ignara")** — `design/ignara-design.md`: tokens, Urbanist, motion, sidebar
     shell, every component, Monaco and ECharts themes; no feature changes *(done)*
+17. **Clean-up and small features** — time cross-filter (a clicked period), time parts on bar /
+    line x axes, real Stop (cancel on the database), suggested links in the schema diagram,
+    flaky tests fixed at the root, npm audit *(done)*
 
 **Out of scope for v1:** multi-user permissions, alerts, scheduled
 reports, chart types beyond the 15 of Part 11.
@@ -89,6 +92,15 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     function, division by zero, permission, timeout, connection lost, syntax); unrecognized
     errors keep `title` None and show `message`. `raw` is the driver's own text ("Details").
     Every run via the API is logged in `query_history`.
+    Stop (Part 17, `cancel.py`): `/api/query` and `/api/chart-data` take a browser-chosen
+    `run_id`; `tracked()` gives run_query an `on_start` callback that stores the session id
+    (Postgres backend pid / MySQL thread id) in `running_queries` (metadata DB, so any worker
+    can stop it); `POST /api/query/cancel {run_id}` (always 204) runs `pg_cancel_backend` /
+    `KILL QUERY` on a new connection; a Stop before the start leaves a `cancelled` row (the
+    query never runs); stopped queries fail with kind `cancelled`. Frontend: `cancellable()`
+    (api/http.ts) wraps `runQuery` / `fetchChartData`: aborting the signal in flight sends the
+    cancel (SQL Lab Stop, a newer run, tiles unmounting); nothing after it finished. Tests
+    monkeypatch `app.query.cancel.SessionLocal`. MySQL KILL QUERY is untested here.
   - `app/browsing.py` — column metadata for a table. Falls back to `information_schema` on
     Postgres servers that deny access to system catalogs (e.g. public RNAcentral). Reuse it.
   - `app/diagram.py` — one schema's tables, columns, PK/FK markers and foreign keys for the
@@ -287,7 +299,9 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     `targets` = chart ids or null = every chart with that column, `default`, `depends_on`) and
     `cross_filtering` (bool). Chart-data takes `dashboard_filters` (the frontend sends only those
     targeting the chart); `merge_dashboard_filters` puts them into the ChartQuery **before** the
-    builder (time replaces the chart's own range on its own / the main time column; values =
+    builder (time replaces the chart's own range on its own / the main time column; a time
+    filter **with a column** (a time cross filter, Part 17) applies only to charts timed on that
+    column or with no time spec, others are skipped; values =
     IN, null matches empty; range = >= / <=), skipping what the dataset can't take (missing /
     hidden column, wrong type); the response lists `dashboard_filters_applied`. The cache key
     follows (it hashes the SQL). `GET /api/datasets/{id}/values?column=&q=&filters=`: DISTINCT,
@@ -432,14 +446,22 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     `crossFiltersFor`: a tile never gets its own cross filter), `FilterBar.tsx` (pills + panels,
     Reset / Save as default, cross chips), `FilterDialog.tsx` (edit mode). Tiles reload debounced
     (`FILTER_DEBOUNCE_MS`) and may use the cache. Cross-filtering: `ChartView onSelect` gets a
-    `CrossSelection` (`charts/crossSelect.ts`, plain columns only, never "col@part") from bar /
-    line / area / combo categories (`cartesianLayout().categories`), pie slices (`raw`), treemap
-    boxes (`rawPath`, no zoom then), map countries (`countryRawValues`), grouped table rows and
-    pivot cells (`PivotRow.path` / `PivotColumn.path`); `EChart onItemClick`.
+    `CrossSelection` (`charts/crossSelect.ts`: plain columns by value; date buckets "col@month"
+    and time-axis points (`timeSelection`) as a `period` {start, end inclusive, grain}; never
+    time parts) from bar / line / area / combo categories (`cartesianLayout().categories`), pie
+    slices (`raw`), treemap boxes (`rawPath`, no zoom then), map countries (`countryRawValues`),
+    grouped table rows and pivot cells (`PivotRow.path` / `PivotColumn.path`); `EChart
+    onItemClick`. A period becomes a kind "time" filter with its column (`crossFiltersFor`,
+    custom range; chip "order_date: Mar 2026").
+    Bar / combo / line / area x axes also offer time parts ("col@day_of_week" / hour_of_day /
+    month_of_year, `XAxisSelect`), drawn in natural order (Monday first) unless a bar sort is set.
   - Browse (`src/pages/BrowsePage.tsx`): List or Diagram view (`vita.browse.view`). The
     diagram (`src/browse/SchemaDiagram.tsx`, lazy, with dagre — keep both out of the main
     bundle) lays one schema out with `diagramLayout.ts` (pure: dagre layout, search,
     neighbors, identifier quoting); pan/zoom/glide are CSS transforms (reduced motion: none).
+    A schema with **no** declared foreign keys gets suggested links (`withSuggestedLinks` /
+    `suggestLinks`: customer_id / CustomerID → customer(s|es|ies).id or its single PK; never
+    a table to itself), `suggested: true` (frontend only): dashed, labeled "suggested", a note.
     Preview runs `SELECT * … LIMIT 20` through `/api/query`; "Open in SQL Lab" uses router state.
   - Connection tests show `TestResultMessage` (a "Connected" check, or `ErrorAlert`).
   - Projects (Part 14): `/` = `HomePage` (folders), `/projects/:id` = `ProjectPage`
@@ -495,6 +517,10 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     Radix Tabs switch on `mouseDown`, not `click`. CSS imports are empty under Vitest: read a
     stylesheet with `test/readSource.ts`. Don't import fixtures from a `*.test.ts` file (its
     tests would run twice); put them in a `testData.ts`.
+    Waits end on events, not timers (Part 17): the chart editor's first load runs at once and
+    `setup.ts` sets `autoUpdate.delayMs = 0` (charts/autoUpdate.ts; 600 ms in the app); lazy
+    chunks a test needs (the world map: `geo/loadWorld.ts`) are loaded in `beforeAll`, never
+    raced with a shorter `findBy` timeout.
 - `sampledb/init/` — seed SQL for the demo database (`sales` schema: customers, products,
   orders, order_items, view order_totals; ~2 years of orders, deterministic).
 - `docker-compose.yml` — `db` (Vita metadata), `sampledb` (demo data), `backend`, `frontend`.

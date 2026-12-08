@@ -1,13 +1,19 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+import { autoUpdate } from "../charts/autoUpdate.ts";
 import { clearToasts } from "../components/toast.ts";
 
-// findBy* / waitFor: pages debounce work (e.g. the chart editor waits 600 ms before
-// running), so the default 1 s is too tight when the whole suite runs in parallel.
-// 8 s: the chart editor test (600 ms debounce + a few renders) took 2 s on its own but
-// occasionally passed 4 s while other workers load the real Monaco in parallel.
+// findBy* / waitFor: a margin for CPU contention when the whole suite runs in parallel (other
+// workers load the real Monaco). The chart editor used to need it because its 600 ms debounce
+// ate into every wait; since Part 17 its first load runs at once and tests set the debounce
+// to 0 (below), so waits end when the work does, not on a timer.
 configure({ asyncUtilTimeout: 8000 });
+
+// The chart editor queries right after an edit in tests (no 600 ms debounce): tests wait for
+// results, not for a timer (Part 17). A query an edit must not make would still be scheduled
+// before the test's next timer tick, so "no new query" checks stay meaningful.
+autoUpdate.delayMs = 0;
 
 afterEach(() => {
   cleanup();

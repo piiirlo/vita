@@ -9,7 +9,7 @@ import { useTheme } from "../theme/theme.ts";
 import { changeRatio, hasTimeAxis, metricFormatter, type Coverage } from "./display.ts";
 import { kpiStyle, lollipopBars } from "./kpi.ts";
 import EChart, { type EChartClick } from "./EChart.tsx";
-import { crossSelection, type OnCrossSelect } from "./crossSelect.ts";
+import { crossSelection, timeSelection, type OnCrossSelect } from "./crossSelect.ts";
 import { seriesColors } from "./echartsTheme.ts";
 import EmptyRange from "./EmptyRange.tsx";
 import { hasTimeRange } from "./emptyRange.ts";
@@ -256,9 +256,12 @@ export default function ChartView({
           }}
           option={layout!.option}
           onItemClick={
-            onSelect && !hasTimeAxis(state)
+            onSelect
               ? (p) => {
-                  const sel = crossSelection([[query.dimensions[0], layout!.categories[p.dataIndex]]], dataset);
+                  const x = layout!.categories[p.dataIndex];
+                  const sel = hasTimeAxis(state)
+                    ? timeSelection(query.time?.column, x, query.time?.grain)
+                    : crossSelection([[query.dimensions[0], x]], dataset);
                   if (sel) onSelect(sel);
                 }
               : undefined

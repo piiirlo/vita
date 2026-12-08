@@ -13,7 +13,7 @@ Safety layers:
 
 import threading
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -55,15 +55,24 @@ def run_query(
     sql: str,
     limit: int = DEFAULT_LIMIT,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    on_start: Callable[[int], None] | None = None,
 ) -> QueryResult:
-    """Validate and run one read-only query. Raises QueryError with a readable message."""
+    """Validate and run one read-only query. Raises QueryError with a readable message.
+
+    `on_start` gets the database session id (Postgres backend pid, MySQL thread id) right
+    before the query runs, so it can be cancelled on the server (app/query/cancel.py); it
+    may raise QueryError to not run it at all."""
     limit = max(1, min(int(limit), MAX_LIMIT))
     prepared = prepare_sql(sql, details.db_type, fetch_limit=limit + 1)
-    return execute_read_only(details, prepared, limit, timeout_seconds)
+    return execute_read_only(details, prepared, limit, timeout_seconds, on_start)
 
 
 def execute_read_only(
-    details: ConnectionDetails, prepared: PreparedQuery, limit: int, timeout_seconds: float
+    details: ConnectionDetails,
+    prepared: PreparedQuery,
+    limit: int,
+    timeout_seconds: float,
+    on_start: Callable[[int], None] | None = None,
 ) -> QueryResult:
     """Run already-validated SQL. Public so tests can prove the database-side
     read-only layer works on its own, without the sqlglot check."""
@@ -78,6 +87,8 @@ def execute_read_only(
                 _begin_postgres(dbapi_conn, timeout_seconds)
             else:
                 _begin_mysql(dbapi_conn, timeout_seconds)
+            if on_start is not None:
+                on_start(int(dbapi_conn.info.backend_pid if is_pg else dbapi_conn.thread_id()))
 
             with _watchdog(dbapi_conn if is_pg else None, timeout_seconds + CLIENT_GRACE_SECONDS):
                 description, fetched = _execute_and_fetch(dbapi_conn, prepared, limit + 1)

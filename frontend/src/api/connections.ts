@@ -110,6 +110,8 @@ export type DiagramForeignKey = {
   referred_schema: string;
   referred_table: string;
   referred_columns: string[];
+  /** Not declared in the database: guessed from column names (Part 17, frontend only). */
+  suggested?: boolean;
 };
 export type SchemaDiagram = { schema_name: string; tables: DiagramTable[]; foreign_keys: DiagramForeignKey[]; truncated: boolean };
 

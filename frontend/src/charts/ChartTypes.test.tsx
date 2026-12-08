@@ -1,10 +1,11 @@
 /** Part 11: every new chart type renders from a mocked chart-data response. */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { EChartsOption } from "echarts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ChartDataResult } from "../api.ts";
 import ChartView from "./ChartView.tsx";
 import { clearTimeExtentCache } from "./extentCache.ts";
+import { loadWorld } from "./geo/loadWorld.ts";
 import { adaptToViz, defaultQuery, type ChartState } from "./model.ts";
 import { DATASET } from "./testData.ts";
 
@@ -129,12 +130,22 @@ describe("new chart types render from a mocked response", () => {
     expect(screen.getByRole("note")).toHaveTextContent("Rows without a value aren't in any bin (3).");
   });
 
-  it("world map: loads the shapes lazily and lists the countries it couldn't match", async () => {
-    const state = chart("world_map", { dimensions: ["status"] });
-    const rows = result(["status", "count"], [["USA", 3], ["Russian Federation", 2], ["Narnia", 1]]);
-    render(<ChartView state={state} result={rows} trend={null} dataset={DATASET} showHints />);
-    expect(await screen.findByRole("img", { name: "World map of Count: 2 countries" }, { timeout: 5000 })).toBeInTheDocument();
-    expect(seriesTypes()).toEqual(["map"]);
-    expect(screen.getByTestId("map-unmatched")).toHaveTextContent("1 value couldn't be matched to a country: Narnia.");
+  describe("world map", () => {
+    // The map view and its shapes are lazy chunks: under a busy test run, transforming them
+    // (world.json is large) took longer than the assertion's wait. Load both up front, with
+    // the hook's own timeout, so the test checks the drawing, never the import time.
+    beforeAll(async () => {
+      await import("./geo/WorldMapView.tsx");
+      await loadWorld();
+    }, 60_000);
+
+    it("loads the shapes lazily and lists the countries it couldn't match", async () => {
+      const state = chart("world_map", { dimensions: ["status"] });
+      const rows = result(["status", "count"], [["USA", 3], ["Russian Federation", 2], ["Narnia", 1]]);
+      render(<ChartView state={state} result={rows} trend={null} dataset={DATASET} showHints />);
+      expect(await screen.findByRole("img", { name: "World map of Count: 2 countries" })).toBeInTheDocument();
+      expect(seriesTypes()).toEqual(["map"]);
+      expect(screen.getByTestId("map-unmatched")).toHaveTextContent("1 value couldn't be matched to a country: Narnia.");
+    });
   });
 });

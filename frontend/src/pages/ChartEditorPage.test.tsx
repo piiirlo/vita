@@ -435,8 +435,9 @@ describe("Chart editor", () => {
       fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Sales by status" } });
       expect(screen.getByRole("heading", { name: "Sales by status" })).toBeInTheDocument();
 
-      // Longer than the auto-update delay: still no new database query.
-      await pause(900);
+      // After the auto-update delay (0 in tests: its timer would fire before this tick), still
+      // no new database query.
+      await pause(0);
       expect(requests.length).toBe(before);
       expect(screen.getByLabelText("Unsaved changes")).toBeInTheDocument();
 
@@ -496,7 +497,7 @@ describe("Chart editor", () => {
 
     fireEvent.change(screen.getByLabelText("Cache results"), { target: { value: "0" } });
     // A cache setting doesn't need a new query by itself...
-    await new Promise((r) => setTimeout(r, 900));
+    await new Promise((r) => setTimeout(r, 0)); // past the auto-update delay (0 in tests)
     const count = requests.length;
     // ...but the next run sends it, and Update chart asks for fresh data.
     fireEvent.click(screen.getByRole("button", { name: "Update chart" }));

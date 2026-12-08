@@ -1,25 +1,13 @@
 /** The world map, lazy-loaded with its GeoJSON (only charts that are maps load either). */
 import { TriangleAlert } from "lucide-react";
-import { MapChart } from "echarts/charts";
-import * as echarts from "echarts/core";
 import { useEffect, useMemo, useState } from "react";
 import type { ChartDataResult, Dataset } from "../../api.ts";
 import EChart from "../EChart.tsx";
 import { metricLabel, type ChartState } from "../model.ts";
 import type { DrawContext } from "../options.ts";
-import { countryRawValues, WORLD_MAP, unmatchedNotice, worldMapOption, worldMatch } from "./worldMap.ts";
+import { loadWorld } from "./loadWorld.ts";
+import { countryRawValues, unmatchedNotice, worldMapOption, worldMatch } from "./worldMap.ts";
 import { countrySelection, type OnCrossSelect } from "../crossSelect.ts";
-
-echarts.use([MapChart]);
-
-let registered: Promise<void> | null = null;
-/** Load and register the shapes once per page. */
-function loadWorld(): Promise<void> {
-  registered ??= import("./world.json").then((m) => {
-    echarts.registerMap(WORLD_MAP, m.default as unknown as Parameters<typeof echarts.registerMap>[1]);
-  });
-  return registered;
-}
 
 export default function WorldMapView({
   state,

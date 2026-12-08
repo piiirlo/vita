@@ -19,6 +19,7 @@ import {
   type SavedChart,
   type VizType,
 } from "../api.ts";
+import { autoUpdate } from "../charts/autoUpdate.ts";
 import ChartControls from "../charts/ChartControls.tsx";
 import { vizLabel } from "../charts/vizTypes.ts";
 import ChartView from "../charts/ChartView.tsx";
@@ -54,7 +55,6 @@ import { freeName, suggestChartName } from "../setup/chartName.ts";
 import { ADD_CHART_STEPS, PROJECT_STEPS } from "../setup/draft.ts";
 import WizardSteps from "../setup/WizardSteps.tsx";
 
-const AUTO_UPDATE_MS = 600;
 
 /** Results remember the chart state they were made for, so a stale result is never drawn
  * as a different chart type while the new one loads. */
@@ -230,12 +230,21 @@ export default function ChartEditorPage() {
     }
   }, [state, dataset]);
 
-  // Auto-update (debounced) whenever the query changes.
+  // Auto-update whenever the query changes: at once for the first load (nothing to wait
+  // for), debounced after edits. A 0 ms timer, not a direct call, so StrictMode's second
+  // effect run doesn't query twice.
   const runRef = useRef(run);
   runRef.current = run;
+  const loadedOnce = useRef(false);
   useEffect(() => {
     if (!requestKey) return;
-    const timer = setTimeout(() => void runRef.current(), AUTO_UPDATE_MS);
+    const timer = setTimeout(
+      () => {
+        loadedOnce.current = true;
+        void runRef.current();
+      },
+      loadedOnce.current ? autoUpdate.delayMs : 0,
+    );
     return () => clearTimeout(timer);
   }, [requestKey]);
   useEffect(() => () => controller.current?.abort(), []);
