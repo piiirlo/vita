@@ -1,6 +1,15 @@
 import { KeyRound, Pencil, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { createUser, listUsers, resetUserPassword, updateUser, type UserAccount } from "../api.ts";
+import {
+  createUser,
+  getSettings,
+  listUsers,
+  resetUserPassword,
+  updateSettings,
+  updateUser,
+  type AppSettings,
+  type UserAccount,
+} from "../api.ts";
 import { useAuth } from "../auth/auth.ts";
 import { toast } from "../components/toast.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
@@ -54,6 +63,7 @@ export default function UsersPage() {
           </button>
         }
       />
+      <SettingsCard />
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {!users && !error && <SkeletonLines lines={4} label="Loading users…" className="max-w-xl" />}
       {users && (
@@ -251,5 +261,58 @@ function ResetDialog({ user, onClose, onSaved }: { user: UserAccount; onClose():
         </button>
       </ModalActions>
     </Modal>
+  );
+}
+
+/** Admin settings (Part 18): who may create projects, and whether share links may be
+ * public. Each change is saved at once. */
+function SettingsCard() {
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+
+  useEffect(() => {
+    getSettings()
+      .then(setSettings)
+      .catch((err: unknown) => toast.error(errorText(err)));
+  }, []);
+
+  async function change(changes: Partial<AppSettings>) {
+    try {
+      setSettings(await updateSettings(changes));
+      toast.success("Setting saved");
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  }
+
+  if (!settings) return null;
+  return (
+    <section className="settings-card" aria-label="Settings">
+      <div className="settings-row">
+        <label htmlFor="setting-project-creation">
+          <strong>Who can create projects</strong>
+        </label>
+        <select
+          id="setting-project-creation"
+          value={settings.project_creation}
+          onChange={(e) => void change({ project_creation: e.target.value as AppSettings["project_creation"] })}
+        >
+          <option value="admins">Admins only</option>
+          <option value="everyone">Everyone</option>
+        </select>
+      </div>
+      <div className="settings-row">
+        <label htmlFor="setting-public-links">
+          <strong>Public share links</strong>
+          <br />
+          <small className="muted">Dashboards shared with anyone who has the link, no login. Turning this off stops every public link at once.</small>
+        </label>
+        <input
+          id="setting-public-links"
+          type="checkbox"
+          checked={settings.public_links}
+          onChange={(e) => void change({ public_links: e.target.checked })}
+        />
+      </div>
+    </section>
   );
 }

@@ -51,7 +51,8 @@ One part at a time, in order:
     flaky tests fixed at the root, npm audit *(done)*
 18. **Users, roles and sharing** — Round 1 *(done)*: Admin / normal users, fixed project roles
     (Viewer / Editor / Owner), Users page, Members panel, every rule enforced in the backend.
-    Round 2: share a dashboard by link, activity log.
+    Round 2 *(done)*: per-project upload schemas and roles, "Who can create projects", share a
+    dashboard by link, activity log.
 
 **Out of scope for v1:** configurable permissions (roles are fixed), alerts, scheduled
 reports, chart types beyond the 15 of Part 11.
@@ -210,10 +211,24 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     chart's, big_number, or line for a big number's trend); dashboard filters must be the
     dashboard's own (id, kind, column) or cross filters on a column its charts group by; the
     response's `sql` is empty. Values of a values filter need `dashboard_id` too. The Uploads
-    connection (no project) is usable by editors of any project, but SQL, dataset tables and
-    browsing only see the uploaded tables of the projects they edit (`check_uploads_sql`:
-    sqlglot tables + a denylist of functions that run SQL from text; best effort — the
-    database role itself can read every upload). Query history has `user_id`: users see their
+    connection (no project) is usable by editors of any project; every query on it runs as
+    **one project's own database role** (`saved_connection_details(conn, project_id)`: datasets
+    and charts their project, SQL Lab `QueryRequest.project_id`, browsing `?project_id=`;
+    without a project: the shared reader, which reads nothing), so the database keeps
+    projects apart (`tests/test_upload_isolation.py`: raw SQL, query_to_xml, SET ROLE).
+    Round 2: admin settings (`app/settings_store.py`, table `app_settings`, `/api/settings`:
+    read by everyone, changed by admins): `project_creation` "admins" (default) / "everyone"
+    (enforced in `create_project`), `public_links` (off). Share links (`app/api/shares.py`,
+    `dashboard_shares`: random token, `is_public`, `expires_at`, `revoked_at`): Editors list /
+    create / revoke under `/api/dashboards/{id}/shares`; `/api/shared/{token}` (+
+    `/chart-data`, `/values`, `/time-extent`) is the one router without `require_user`:
+    members-only links need a logged-in member (401 / 404), public ones work only while
+    `public_links` is on (410 otherwise, also expired / revoked); data goes through the same
+    checks as Viewers (`viewer_access.check_tile_query` / `check_filter_values`, the runners
+    `charts.run_chart_data` / `datasets.time_extent_of`), never SQL (datasets stripped by
+    `_bare`). Activity log (`app/activity.py` `record(...)`, table `activity_log`, names copied
+    in): every create / change / delete endpoint, members, shares and finished uploads add an
+    entry committed with the change; `GET /api/projects/{id}/activity?before=` (owners). Query history has `user_id`: users see their
     own. Tests: `tests/test_permissions.py` (each role × each endpoint; the conftest user is an
     admin).
   - Projects (Part 14): `app/api/projects.py` (`/api/projects`: list with counts, create,
@@ -249,9 +264,14 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     params in tests. New tables must be added to the TRUNCATE in `tests/conftest.py`.
   - File uploads: `app/uploads/` + `app/api/uploads.py` (`/api/uploads`).
     `bootstrap.py` creates at startup (idempotent, advisory lock; `VITA_UPLOADS_ON_STARTUP`)
-    the database `vita_uploads` (`VITA_UPLOADS_DB`) on the metadata Postgres server, its
-    schema `uploads`, the role `<db>_reader` (CONNECT + SELECT, `default_transaction_read_only`)
-    and `<db>_writer` (CREATE in `uploads` only, owns its tables), revokes PUBLIC's CONNECT on
+    the database `vita_uploads` (`VITA_UPLOADS_DB`) on the metadata Postgres server, **one
+    schema `project_<id>` per project with its own role `<db>_p<id>`** (Part 18: CONNECT +
+    USAGE / SELECT on that schema only, read-only, search_path = it; `ensure_project_space`,
+    lazy and cached in `_ready`; `project_details`; `drop_project_space` when the project is
+    deleted), the old schema `uploads` (empty: `migrate_shared_tables` moved its tables to the
+    projects using them at startup, copies for a second project, and rewrote `uploads.`
+    qualifiers in SQL datasets / saved queries), the role `<db>_reader` (CONNECT only, reads
+    nothing) and `<db>_writer` (CREATE in the project schemas, owns its tables), revokes PUBLIC's CONNECT on
     both databases, and the built-in connection "Uploads" (`connections.builtin = "uploads"`,
     reader role; the API refuses to edit / delete it). Role passwords are an HMAC of
     VITA_SECRET_KEY, set again at every start. **Writes only through the writer's own psycopg
@@ -273,8 +293,10 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     the import (`on_error: "stop"`). `preview.py` reports problems (misfits, garbled text,
     one giant column, ragged rows, ambiguous dates, no rows, too many columns): they open the
     adjust panel. Names: `names.py` (accents stripped, reserved words get "_", duplicates
-    _2). Limits: `VITA_UPLOAD_MAX_ROWS`, `VITA_UPLOAD_MAX_COLUMNS`. Tests use the database
-    `vita_uploads_test` (`uploads_db` fixture in tests/test_uploads.py); startup doesn't
+    _2). Limits: `VITA_UPLOAD_MAX_ROWS`, `VITA_UPLOAD_MAX_COLUMNS`. **Every** test uses the
+    database `vita_uploads_test` (conftest: deleting a project in any test drops its schema;
+    pointed at the real one, tests dropped real uploads once) (`uploads_db` fixture in
+    tests/test_uploads.py resets it); startup doesn't
     create the Uploads connection in tests (`no_uploads_on_startup` in conftest).
     Part 13 guessing: names like zip / postal / phone / code (`is_code_name`) and values
     with leading zeros stay text; id-named columns are text only when their values are;
@@ -300,7 +322,7 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     appends after, history). `DELETE /api/datasets/{id}?drop_table=true` also drops the table
     (writer role; dropped before the commit, so a failed drop keeps the dataset), 409 while
     other datasets read it (table datasets on it, SQL datasets on Uploads naming it).
-    Startup gives tables not owned by the writer back to it and re-grants the reader
+    Startup gives tables not owned by the writer back to it and re-grants each project role
     (restored backups come back owned by the admin).
   - Time columns that aren't dates (Part 13): `app/datasets/timecols.py`. A temporal
     column's `time_kind`: None (date / datetime), `year_number` (2006 → 2006-01-01: Postgres
@@ -521,6 +543,16 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     `pages/UsersPage.tsx` (/users, account menu "Users" for admins), `projects/MembersPanel.tsx`
     (owners, on the project page), `auth/ForcePasswordChange.tsx` (shown instead of the shell
     while `must_change_password`), `auth/ProfileDialog.tsx` ("Your name").
+    Round 2: `api/sharing.ts` (settings, shares, activity, `openShared`). `/s/:token` =
+    `pages/SharedDashboardPage.tsx`, before the login gate in App: it opens the link, which puts
+    the API in **share mode** (`http.ts` `setSharedItems`: `getChart` / `getDataset` /
+    `getDashboard` from the link's bundle, chart data / values / time extent via
+    `/api/shared/<token>`, no 401 redirect, no cancel), then renders `DashboardPage sharedId`
+    (`useRole()` is "viewer" while a link is open; closing the page ends share mode).
+    `dashboards/ShareDialog.tsx` (Editors: members or public, expiry, copy, turn off),
+    `projects/ActivityPanel.tsx` (owners; lines from `activity.ts` `describe`), the Users page
+    settings card, HomePage hides "New project" unless allowed. SQL Lab sends `project_id`;
+    browse calls use `withProject` and `schemaCache` is keyed by connection + project.
   - App shell (`App.tsx`): login gate (`auth/`: `AuthProvider` in `AuthContext.tsx`,
     `useAuth`/`safeNext` in `auth.ts`). Any API 401 fires `UNAUTHORIZED_EVENT` (api.ts) and
     sends the user to `/login?next=…`. Routes are wrapped in an `ErrorBoundary` keyed by path.
@@ -571,9 +603,14 @@ This folder may contain the Apache Superset source code. It is **read-only refer
   backend without reload (`INSTALL_DEV=false`, migrations then `--workers`, `--proxy-headers`),
   `sampledb` only with `--profile demo`. Use a list-form `command:` (folded YAML broke args).
 - `scripts/backup.sh` / `scripts/restore.sh` — pg_dump / pg_restore of the metadata DB
-  (`-f docker-compose.prod.yml` for prod), plus `<name>.uploads.dump` (schema `uploads` of
-  the Uploads database, `VITA_UPLOADS_DB` read from `.env`; no owners / grants: the backend
-  restores them at startup). Restore takes a safety backup first. Backups also
+  (`-f docker-compose.prod.yml` for prod), plus `<name>.uploads.dump` (every `project_<id>`
+  schema and the old `uploads` one of the Uploads database, with grants, no owners) and
+  `<name>.uploads.roles.sql` (the reader, writer and per-project roles, no passwords).
+  Restore drops those schemas, recreates the roles, restores, then runs
+  `python -m app.uploads.repair` (passwords from VITA_SECRET_KEY, CONNECT, grants, tables back
+  to the writer). Overrides `VITA_BACKUP_METADATA_DB` / `VITA_UPLOADS_DB` (missing databases
+  are created). `scripts/backup-roundtrip.sh` proves it on throwaway dev databases
+  (`vita_roundtrip`, `vita_roundtrip_uploads`; restarts the dev backend once). Restore takes a safety backup first. Backups also
   need `VITA_SECRET_KEY`. `.sh` files must stay LF (`.gitattributes`).
 - API endpoints are plain `def` (FastAPI runs them in a threadpool) so slow user queries don't
   block other requests. Don't make an endpoint `async def` if it does blocking DB calls
@@ -679,7 +716,11 @@ Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `de
 
 ## Testing notes
 - Backend tests run against a separate `vita_test` database (created and migrated
-  automatically by `tests/conftest.py`), and use `sampledb` as a real user database.
+  automatically by `tests/conftest.py`), `vita_uploads_test`, and `sampledb_test` (a real
+  user database built from `sampledb/init` each run; the backend container mounts it at
+  `/sampledb-init`). **Every test database name ends in `_test`**: `tests/db_guard.py`
+  (imported first by conftest) rewrites the settings before the app loads and refuses any
+  connection to a real database of our servers, failing the run (`test_db_guard.py`).
 - From inside Docker, the demo DB is host `sampledb` port 5432; a database on the Windows
   host is `host.docker.internal`.
 

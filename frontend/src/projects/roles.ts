@@ -2,6 +2,7 @@
  * enforces every rule anyway: this only keeps the UI honest. */
 import { useContext } from "react";
 import type { ProjectRole } from "../api.ts";
+import { getShareToken } from "../api.ts";
 import { AuthContext } from "../auth/auth.ts";
 import { useProject } from "./projectContext.ts";
 
@@ -15,9 +16,11 @@ export function atLeast(role: ProjectRole | null, need: ProjectRole): boolean {
  * the items of every project the user can see: an admin is an owner, others edit what the
  * backend lets them. A project without a role (older responses) counts as owned. */
 export function useRole(): ProjectRole | null {
+  const viaLink = getShareToken() !== null; // a shared dashboard is read-only (Part 18)
   const project = useProject();
   const auth = useContext(AuthContext);
   const user = auth?.state.status === "authenticated" ? auth.state.user : null;
+  if (viaLink) return "viewer";
   if (!project) return user && !user.is_admin ? "editor" : "owner";
   if (!project.project) return null;
   return project.project.role ?? "owner";

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpToLine, Plus, RefreshCw, Type } from "lucide-react";
+import { ArrowUpToLine, Plus, RefreshCw, Share2, Type } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
   getCurrentProject,
@@ -15,6 +15,7 @@ import {
 } from "../api.ts";
 import UnsavedChangesDialog from "../components/UnsavedChangesDialog.tsx";
 import { useUnsavedChanges } from "../components/useUnsavedChanges.ts";
+import ShareDialog from "../dashboards/ShareDialog.tsx";
 import { CACHE_TTLS } from "../charts/load.ts";
 import { Button } from "../components/ui/button.tsx";
 import { TitleText } from "../shell/PageHeader.tsx";
@@ -67,8 +68,11 @@ type Draft = { name: string; layout: DashboardTile[]; filters: DashboardFilterDe
 const NO_FILTERS: DashboardFilterDef[] = [];
 const NO_CROSS: CrossFilter[] = [];
 
-export default function DashboardPage() {
-  const dashboardId = Number(useParams().id);
+/** `sharedId`: shown through a share link (Part 18, `SharedDashboardPage`): read-only, no
+ * links into the app. */
+export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) {
+  const routeId = Number(useParams().id);
+  const dashboardId = sharedId ?? routeId;
   // Viewers (Part 18) open dashboards and use filters; they don't edit.
   const canEdit = atLeast(useRole(), "editor");
   const [search, setSearch] = useSearchParams();
@@ -81,6 +85,7 @@ export default function DashboardPage() {
   // The filter being added (null inside) or edited; undefined = the dialog is closed.
   const [filterDialog, setFilterDialog] = useState<{ def: DashboardFilterDef | null } | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(() => Date.now());
 
@@ -360,7 +365,7 @@ export default function DashboardPage() {
   if (!dashboard)
     return (
       <div className="dashboard-page" role="status" aria-label="Loading dashboard">
-        <header className="dash-header">
+      <header className="dash-header">
           <div className="dash-heading">
             <span className="skeleton" style={{ width: 140, height: 12 }} />
             <span className="skeleton" style={{ width: 280, height: 34, marginTop: 6 }} />
@@ -417,11 +422,12 @@ export default function DashboardPage() {
 
   return (
     <div className="dashboard-page">
+      {sharing && <ShareDialog dashboardId={dashboard.id} onClose={() => setSharing(false)} />}
       <header className="dash-header">
         <div className="dash-heading">
           {!editing && <span className="dash-greeting">{greeting}</span>}
           {/* In a project the breadcrumbs say where this is. */}
-          {(!inProject || editing) && (
+          {(!inProject || editing) && sharedId === undefined && (
             <span className="eyebrow">
               {inProject ? (
                 "Editing"
@@ -480,6 +486,11 @@ export default function DashboardPage() {
               <Button onClick={refreshAll}>
                 <RefreshCw size={15} aria-hidden /> Refresh all
               </Button>
+              {canEdit && (
+                <Button onClick={() => setSharing(true)}>
+                  <Share2 size={15} aria-hidden /> Share
+                </Button>
+              )}
               {canEdit && <Button onClick={edit}>Edit</Button>}
               {canEdit && (
                 <Link to={addChartPath} className="button primary pill magnetic">

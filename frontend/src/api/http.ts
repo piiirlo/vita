@@ -43,7 +43,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  if (response.status === 401 && !path.startsWith("/api/auth/")) {
+  if (response.status === 401 && !path.startsWith("/api/auth/") && !path.startsWith("/api/shared/")) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
   if (response.status === 204) return undefined as T;
@@ -72,7 +72,7 @@ function newRunId(): string {
  * on the database too (pg_cancel_backend / KILL QUERY), not only in the browser. Without a
  * signal there is nothing to stop: no run id is sent. */
 export async function cancellable<T>(signal: AbortSignal | undefined, run: (runId: string | null) => Promise<T>): Promise<T> {
-  if (!signal) return run(null);
+  if (!signal || shared) return run(null);
   const runId = newRunId();
   const onAbort = () => {
     // Fire and forget; keepalive lets it leave even while the page unloads.
@@ -119,4 +119,36 @@ export function withProject(path: string): string {
 /** Adds `project_id` to a create payload when in a project. */
 export function inProject<T extends object>(input: T): T & { project_id?: number } {
   return currentProject === null ? input : { ...input, project_id: currentProject };
+}
+
+// ---------- share links (Part 18) ----------
+//
+// While a shared dashboard is open (/s/<token>), its data comes through /api/shared/<token>:
+// charts and datasets from the link's own bundle, chart data / filter values / time extents
+// from the link's endpoints. Nobody may be logged in, so a 401 there doesn't send anyone to
+// the login page, and queries are never cancelled (that endpoint needs a login).
+
+type SharedItems = { token: string; dashboard: unknown; charts: Map<number, unknown>; datasets: Map<number, unknown> };
+let shared: SharedItems | null = null;
+
+export function setSharedItems(items: SharedItems | null): void {
+  shared = items;
+}
+
+/** The token of the shared dashboard being shown, or null. */
+export const getShareToken = (): string | null => shared?.token ?? null;
+
+/** An item of the open shared dashboard (instead of asking the API). */
+export function sharedItem<T>(kind: "charts" | "datasets", id: number): T | undefined {
+  return shared?.[kind].get(id) as T | undefined;
+}
+
+export function sharedDashboard<T>(id: number): T | undefined {
+  const d = shared?.dashboard as { id?: number } | undefined;
+  return d?.id === id ? (d as T) : undefined;
+}
+
+/** `/api/shared/<token><rest>` while a link is open, else `normal`. */
+export function sharedPath(rest: string, normal: string): string {
+  return shared ? `/api/shared/${encodeURIComponent(shared.token)}${rest}` : normal;
 }

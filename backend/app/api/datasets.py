@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.activity import record
 from app.api import datasets_metrics
 from app.api.auth import CurrentUser
 from app.api.connections import connection_for, saved_connection_details
@@ -59,7 +60,7 @@ from app.datasets import (
 from app.datasets.sync import detect_number_stats
 from app.datasets.timecols import apply_pending, check_pending, has_pending
 from app.models import Dataset, DatasetMetric
-from app.permissions import check_uploads_sql, check_uploads_table, project_ids
+from app.permissions import project_ids
 from app.query import QueryError
 from app.schemas.datasets import (
     ColumnValuesOut,
@@ -72,6 +73,7 @@ from app.schemas.datasets import (
     SyncSummary,
     TimeExtentOut,
 )
+from app.uploads import bootstrap
 from app.uploads.datasets import is_upload_dataset
 from app.uploads.importer import drop_table as drop_upload_table
 
@@ -158,13 +160,9 @@ def create_dataset(payload: DatasetCreate, db: DbSession, user: CurrentUser) -> 
     project_id = resolve_project(
         db, payload.project_id, conn.project_id, "The connection", user=user
     )
-    if payload.kind == "sql":
-        check_uploads_sql(db, user, conn, payload.sql or "")
-    else:
-        check_uploads_table(db, user, conn, payload.table_name)
     check_name_free(db, name, project_id)
     db.commit()  # keep a default project created just now
-    details = saved_connection_details(conn)
+    details = saved_connection_details(conn, project_id)
     source = DatasetSource(
         payload.kind,
         schema=payload.schema_ if payload.kind == "table" else None,
@@ -195,6 +193,8 @@ def create_dataset(payload: DatasetCreate, db: DbSession, user: CurrentUser) -> 
     dataset.metrics.append(DatasetMetric(**COUNT_METRIC, is_builtin=True))
     db.add(dataset)
     commit(db, f'A dataset named "{name}" already exists')
+    record(db, user, dataset.project_id, "created", "dataset", dataset.id, dataset.name)
+    db.commit()
     return dataset_out(db, get_dataset_or_404(db, dataset.id))
 
 
@@ -221,8 +221,6 @@ def update_dataset(
 ) -> DatasetOut:
     require_dataset_role(db, user, dataset_id, "editor")
     dataset = get_dataset_or_404(db, dataset_id)
-    if payload.sql is not None:
-        check_uploads_sql(db, user, dataset.connection, payload.sql)
     name = payload.name.strip()
     check_name_free(db, name, dataset.project_id, dataset_id)
 
@@ -261,6 +259,7 @@ def update_dataset(
     # else: the new SQL dropped that column; keep what the sync chose.
 
     touch(dataset)
+    record(db, user, dataset.project_id, "changed", "dataset", dataset.id, name)
     commit(db, f'A dataset named "{name}" already exists')
     db.expire_all()
     return dataset_out(db, get_dataset_or_404(db, dataset_id))
@@ -283,12 +282,14 @@ def delete_dataset(
         )
     if table is not None:
         check_table_unused(db, dataset, table)
+    detail = "and its table" if table is not None else None
+    record(db, user, dataset.project_id, "deleted", "dataset", dataset.id, dataset.name, detail)
     db.delete(dataset)
     db.flush()
     if table is not None:
         # Dropped before the commit: if the drop fails, the dataset stays too.
         try:
-            drop_upload_table(table)
+            drop_upload_table(bootstrap.project_schema(dataset.project_id), table)
         except psycopg.Error as exc:
             db.rollback()
             raise HTTPException(
@@ -372,6 +373,11 @@ def dataset_time_extent(
     """MIN and MAX of a time column (default: the main time column), for "this dataset has
     data from A to B" when a chart's time range is empty. One aggregate row, via run_query."""
     require_dataset_role(db, user, dataset_id, "viewer")
+    return time_extent_of(db, dataset_id, column)
+
+
+def time_extent_of(db: Session, dataset_id: int, column: str | None) -> TimeExtentOut:
+    """The time extent once access is checked (also share links)."""
     dataset = ensure_time_columns(db, dataset_id)
     name = column or dataset.main_time_column
     if not name:

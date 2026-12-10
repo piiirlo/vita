@@ -64,3 +64,17 @@ class CandidateOut(BaseModel):
     name: str
     email: str | None
     username: str
+
+
+class ActivityOut(BaseModel):
+    """One line of a project's activity log (Part 18 round 2)."""
+
+    id: int
+    user_id: int | None
+    user_name: str
+    action: str
+    object_type: str
+    object_id: int | None
+    object_name: str
+    detail: str | None
+    created_at: datetime

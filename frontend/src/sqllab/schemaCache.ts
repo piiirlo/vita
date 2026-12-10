@@ -4,7 +4,14 @@
  * Promises are cached, so concurrent callers share one request. Failed requests are
  * dropped from the cache so they can be retried.
  */
-import { listColumns, listSchemas, listTables, type ColumnInfo, type TableInfo } from "../api.ts";
+import {
+  getCurrentProject,
+  listColumns,
+  listSchemas,
+  listTables,
+  type ColumnInfo,
+  type TableInfo,
+} from "../api.ts";
 
 type Entry<T> = { promise: Promise<T>; value?: T };
 
@@ -14,13 +21,18 @@ type ConnectionCache = {
   columns: Map<string, Entry<ColumnInfo[]>>;
 };
 
-const caches = new Map<number, ConnectionCache>();
+// Keyed by project too: the built-in Uploads connection shows each project only its own
+// schema (Part 18).
+const caches = new Map<string, ConnectionCache>();
+
+const keyOf = (connectionId: number) => `${connectionId}:${getCurrentProject() ?? ""}`;
 
 function cacheFor(connectionId: number): ConnectionCache {
-  let cache = caches.get(connectionId);
+  const key = keyOf(connectionId);
+  let cache = caches.get(key);
   if (!cache) {
     cache = { tables: new Map(), columns: new Map() };
-    caches.set(connectionId, cache);
+    caches.set(key, cache);
   }
   return cache;
 }
@@ -86,14 +98,14 @@ export function getColumns(connectionId: number, schema: string, table: string):
 /** Already-loaded tables per schema (never triggers a request). */
 export function peekAllTables(connectionId: number): Map<string, TableInfo[]> {
   const result = new Map<string, TableInfo[]>();
-  for (const [schema, entry] of caches.get(connectionId)?.tables ?? []) {
+  for (const [schema, entry] of caches.get(keyOf(connectionId))?.tables ?? []) {
     if (entry.value) result.set(schema, entry.value);
   }
   return result;
 }
 
 export function clearConnectionCache(connectionId: number): void {
-  caches.delete(connectionId);
+  for (const key of [...caches.keys()]) if (key.startsWith(`${connectionId}:`)) caches.delete(key);
 }
 
 /** For tests. */

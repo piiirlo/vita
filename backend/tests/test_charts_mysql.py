@@ -2,7 +2,7 @@
 
 Run against a throwaway container, e.g.:
     docker run -d --name vita-tmp-mysql --network <compose network> \
-        -e MYSQL_ROOT_PASSWORD=<pw> -e MYSQL_DATABASE=vita_check mysql:8.4
+        -e MYSQL_ROOT_PASSWORD=<pw> -e MYSQL_DATABASE=vita_check_test mysql:8.4
     docker compose exec -e VITA_TEST_MYSQL_HOST=vita-tmp-mysql \
         -e VITA_TEST_MYSQL_PASSWORD=<pw> backend pytest tests/test_charts_mysql.py
 """
@@ -25,7 +25,7 @@ from app.schemas.charts import ChartQuery, VizType
 HOST = os.environ.get("VITA_TEST_MYSQL_HOST")
 pytestmark = pytest.mark.skipif(not HOST, reason="VITA_TEST_MYSQL_HOST not set")
 
-DATABASE = "vita_check"
+DATABASE = "vita_check_test"  # test databases end in _test (tests/db_guard.py)
 TABLE = "order lines"  # awkward name on purpose
 
 # (order date, created at, status, amount): around week/year/quarter edges.

@@ -14,8 +14,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.main import app
-from app.models import Connection, Upload
-from app.permissions import check_uploads_sql
+from app.models import Upload
 from tests.conftest import TEST_PASSWORD
 
 NEW_PASSWORD = "a brand new password"
@@ -218,6 +217,21 @@ def _conn_in(w: World) -> dict[str, Any]:
 
 
 CASES = [
+    # settings, activity and share links (Part 18 round 2)
+    Case("settings get", "GET", lambda w: "/api/settings", (OK, OK, OK, OK)),
+    Case(
+        "settings change", "PUT", lambda w: "/api/settings", ADMIN, lambda w: {"public_links": True}
+    ),
+    Case("project create", "POST", lambda w: "/api/projects", ADMIN, lambda w: {"name": "New"}),
+    Case("activity", "GET", lambda w: f"/api/projects/{w.project}/activity", OWN),
+    Case("shares list", "GET", lambda w: f"/api/dashboards/{w.dashboard}/shares", EDIT),
+    Case(
+        "share create",
+        "POST",
+        lambda w: f"/api/dashboards/{w.dashboard}/shares",
+        EDIT,
+        lambda w: {},
+    ),
     # projects
     Case("project get", "GET", lambda w: f"/api/projects/{w.project}", VIEW),
     Case(
@@ -653,6 +667,10 @@ def test_the_creator_of_a_project_is_its_owner(
     world: World, as_role: Callable[[str], TestClient]
 ) -> None:
     outsider = as_role("outsider")
+    # Part 18 round 2: by default only admins create projects.
+    refused = outsider.post("/api/projects", json={"name": "Mine"})
+    assert refused.status_code == 403
+    _ok(world.admin.put("/api/settings", json={"project_creation": "everyone"}))
     mine = _ok(outsider.post("/api/projects", json={"name": "Mine"}))
     assert mine["role"] == "owner"
     members = _ok(outsider.get(f"/api/projects/{mine['id']}/members"))
@@ -692,36 +710,3 @@ def test_query_history_is_per_user(world: World, as_role: Callable[[str], TestCl
     )
     assert [i["sql"] for i in _ok(editor.get("/api/query-history"))["items"]] == ["SELECT 41"]
     assert len(_ok(world.admin.get("/api/query-history"))["items"]) == 2
-
-
-# ---------- the Uploads database ----------
-
-
-@pytest.mark.parametrize(
-    ("sql", "allowed"),
-    [
-        ("SELECT * FROM uploads.mine", True),
-        ("SELECT * FROM mine WHERE x > 1", True),
-        ("WITH t AS (SELECT * FROM mine) SELECT * FROM t", True),
-        ("SELECT * FROM uploads.theirs", False),
-        ("SELECT * FROM mine JOIN theirs USING (id)", False),
-        ("SELECT * FROM pg_catalog.pg_tables", False),
-        ("SELECT query_to_xml('select * from uploads.theirs', true, false, '')", False),
-        ("SELECT * FROM (SELECT * FROM theirs) AS s", False),
-    ],
-)
-def test_uploads_sql_only_names_the_users_tables(
-    monkeypatch: pytest.MonkeyPatch, sql: str, allowed: bool
-) -> None:
-    from fastapi import HTTPException
-
-    import app.permissions as permissions
-
-    monkeypatch.setattr(permissions, "uploads_tables", lambda db, user: {"mine"})
-    conn = Connection(builtin="uploads")
-    if allowed:
-        check_uploads_sql(None, None, conn, sql)  # type: ignore[arg-type]
-    else:
-        with pytest.raises(HTTPException) as caught:
-            check_uploads_sql(None, None, conn, sql)  # type: ignore[arg-type]
-        assert caught.value.status_code == 403

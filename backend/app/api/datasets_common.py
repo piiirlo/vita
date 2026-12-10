@@ -49,7 +49,7 @@ def get_dataset_or_404(db: Session, dataset_id: int) -> Dataset:
 
 
 def details_of(dataset: Dataset) -> ConnectionDetails:
-    return saved_connection_details(dataset.connection)
+    return saved_connection_details(dataset.connection, dataset.project_id)
 
 
 def check_name_free(db: Session, name: str, project_id: int, dataset_id: int | None = None) -> None:

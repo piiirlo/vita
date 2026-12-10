@@ -18,7 +18,7 @@ def is_upload_dataset(dataset: Dataset) -> bool:
     return (
         dataset.connection.builtin == bootstrap.BUILTIN
         and dataset.kind == "table"
-        and dataset.schema == bootstrap.SCHEMA
+        and dataset.schema == bootstrap.project_schema(dataset.project_id)
         and dataset.table_name is not None
     )
 

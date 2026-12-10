@@ -1,7 +1,7 @@
 /** Dashboards, their filters, and a column's values for a values filter: /api/dashboards (types mirror backend/app/schemas). */
 
 import type { FilterScalar, RangeKind, VizType } from "./charts.ts";
-import { inProject, json, request, withProject } from "./http.ts";
+import { getShareToken, inProject, json, request, sharedDashboard, sharedPath, withProject } from "./http.ts";
 
 
 // ---------- dashboard filters ----------
@@ -53,6 +53,11 @@ export function getColumnValues(
   if (q?.trim()) params.set("q", q.trim());
   // The filters it depends on (City: only the cities of the chosen Country).
   if (filters.length) params.set("filters", JSON.stringify(filters));
+  if (getShareToken()) {
+    params.delete("dashboard_id");
+    params.set("dataset_id", String(datasetId));
+    return request<ColumnValues>(sharedPath(`/values?${params}`, ""), { signal });
+  }
   return request<ColumnValues>(`/api/datasets/${datasetId}/values?${params}`, { signal });
 }
 
@@ -109,7 +114,10 @@ export function listDashboards(q?: string) {
   return request<DashboardListItem[]>(withProject(`/api/dashboards${query ? `?${query}` : ""}`));
 }
 
-export const getDashboard = (id: number) => request<Dashboard>(`/api/dashboards/${id}`);
+export const getDashboard = (id: number) => {
+  const item = sharedDashboard<Dashboard>(id);
+  return item ? Promise.resolve(item) : request<Dashboard>(`/api/dashboards/${id}`);
+};
 
 export const createDashboard = (input: DashboardInput) =>
   request<Dashboard>("/api/dashboards", { method: "POST", body: json(inProject(input)) });

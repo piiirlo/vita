@@ -15,6 +15,9 @@ class QueryRequest(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=MAX_LIMIT)
     # Chosen by the browser, so "Stop" can cancel the query on the database (Part 17).
     run_id: RunId | None = None
+    # The project whose files to read on the built-in Uploads connection (Part 18: it runs
+    # as that project's role). Ignored for other connections.
+    project_id: int | None = None
 
 
 class CancelRequest(BaseModel):

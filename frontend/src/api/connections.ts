@@ -91,14 +91,14 @@ export const testConnectionDetails = (fields: ConnectionFields, connectionId?: n
 export const testSavedConnection = (id: number) =>
   request<TestResult>(`/api/connections/${id}/test`, { method: "POST" });
 
-export const listSchemas = (id: number) => request<string[]>(`/api/connections/${id}/schemas`);
+export const listSchemas = (id: number) => request<string[]>(withProject(`/api/connections/${id}/schemas`));
 
 export const listTables = (id: number, schema: string) =>
-  request<TableInfo[]>(`/api/connections/${id}/schemas/${seg(schema)}/tables`);
+  request<TableInfo[]>(withProject(`/api/connections/${id}/schemas/${seg(schema)}/tables`));
 
 export const listColumns = (id: number, schema: string, table: string) =>
   request<ColumnInfo[]>(
-    `/api/connections/${id}/schemas/${seg(schema)}/tables/${seg(table)}/columns`,
+    withProject(`/api/connections/${id}/schemas/${seg(schema)}/tables/${seg(table)}/columns`),
   );
 
 export type DiagramColumn = { name: string; type: string; nullable: boolean; primary_key: boolean; foreign_key: boolean };
@@ -117,4 +117,4 @@ export type SchemaDiagram = { schema_name: string; tables: DiagramTable[]; forei
 
 /** Tables, columns and foreign keys of one schema (the Browse page's diagram). */
 export const getSchemaDiagram = (id: number, schema: string, signal?: AbortSignal) =>
-  request<SchemaDiagram>(`/api/connections/${id}/schemas/${seg(schema)}/diagram`, { signal });
+  request<SchemaDiagram>(withProject(`/api/connections/${id}/schemas/${seg(schema)}/diagram`), { signal });

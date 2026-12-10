@@ -2,7 +2,7 @@
 
 import type { TimeExtent } from "./charts.ts";
 import type { DbType } from "./connections.ts";
-import { inProject, json, request, withProject } from "./http.ts";
+import { getShareToken, inProject, json, request, sharedItem, sharedPath, withProject } from "./http.ts";
 import type { GenericType, QueryErrorDetail, QueryResult } from "./queries.ts";
 import type { DateOrder, UploadSource } from "./uploads.ts";
 
@@ -140,7 +140,10 @@ export function listDatasets(q?: string) {
   return request<DatasetListItem[]>(withProject(`/api/datasets${query ? `?${query}` : ""}`));
 }
 
-export const getDataset = (id: number) => request<Dataset>(`/api/datasets/${id}`);
+export const getDataset = (id: number) => {
+  const item = sharedItem<Dataset>("datasets", id);
+  return item ? Promise.resolve(item) : request<Dataset>(`/api/datasets/${id}`);
+};
 
 export const dismissDatasetNote = (datasetId: number, noteId: string) =>
   request<void>(`/api/datasets/${datasetId}/notes/${encodeURIComponent(noteId)}`, { method: "DELETE" });
@@ -165,6 +168,10 @@ export const previewDataset = (id: number, signal?: AbortSignal) =>
 
 /** MIN / MAX of a time column (default: the main time column). One cheap aggregate query. */
 export function getTimeExtent(id: number, column?: string | null, signal?: AbortSignal) {
+  if (getShareToken()) {
+    const params = new URLSearchParams({ dataset_id: String(id), ...(column ? { column } : {}) });
+    return request<TimeExtent>(sharedPath(`/time-extent?${params}`, ""), { signal });
+  }
   const qs = column ? `?${new URLSearchParams({ column })}` : "";
   return request<TimeExtent>(`/api/datasets/${id}/time-extent${qs}`, { signal });
 }

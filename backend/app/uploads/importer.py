@@ -21,12 +21,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.activity import Action, record
 from app.config import settings
 from app.datasets import COUNT_METRIC
 from app.datasets.sql import DatasetSource
 from app.datasets.sync import detect_columns, detect_number_stats, merge_columns
-from app.engines import details_from_connection
-from app.models import Connection, Dataset, DatasetMetric, Upload
+from app.models import Connection, Dataset, DatasetMetric, Upload, User
 from app.schemas.uploads import ColumnOption, ImportIn
 from app.uploads import bootstrap, files
 from app.uploads.names import table_name_for
@@ -61,23 +61,21 @@ class ImportStopped(Exception):
     """The import can't go on (the message is for the user)."""
 
 
-def table_columns(table: str) -> Target:
+def table_columns(schema: str, table: str) -> Target:
     """The columns of an uploaded table, in order (types mapped to upload types)."""
     with psycopg.connect(bootstrap.writer_conninfo()) as conn:
         rows = conn.execute(
             "SELECT column_name, data_type FROM information_schema.columns "
             "WHERE table_schema = %s AND table_name = %s ORDER BY ordinal_position",
-            (bootstrap.SCHEMA, table),
+            (schema, table),
         ).fetchall()
     return [(str(name), _FROM_PG.get(str(data_type), "text")) for name, data_type in rows]
 
 
-def _free_table_name(conn: psycopg.Connection[Any], wanted: str) -> str:
+def _free_table_name(conn: psycopg.Connection[Any], schema: str, wanted: str) -> str:
     taken = {
         r[0]
-        for r in conn.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = %s", (bootstrap.SCHEMA,)
-        )
+        for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = %s", (schema,))
     }
     name, n = wanted, 2
     while name in taken:
@@ -103,6 +101,8 @@ class Job:
     file_name: str
     target_dataset_id: int | None
     target_table: str | None
+    # The project's own schema (Part 18).
+    schema: str
 
 
 def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[Session]) -> None:
@@ -120,7 +120,9 @@ def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[
             file_name=upload.file_name,
             target_dataset_id=target.id if target else None,
             target_table=target.table_name if target else None,
+            schema=bootstrap.project_schema(upload.project_id),
         )
+        bootstrap.ensure_project_space(upload.project_id)
         token = upload.token
         project_id = upload.project_id
 
@@ -143,7 +145,8 @@ def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[
             assert job.target_dataset_id is not None
             dataset_id = _refresh_dataset(session_factory, job.target_dataset_id)
         update(status="done", progress=1.0, dataset_id=dataset_id, finished_at=datetime.now(UTC))
-        log.info("Upload %s: %s rows (%s) into uploads.%s", upload_id, rows, job.mode, table)
+        _log_activity(session_factory, upload_id, dataset_id, rows)
+        log.info("Upload %s: %s rows (%s) into %s.%s", upload_id, rows, job.mode, job.schema, table)
     except (ImportStopped, ReadError) as exc:
         update(status="failed", error=str(exc), finished_at=datetime.now(UTC))
     except Exception as exc:
@@ -151,6 +154,22 @@ def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[
         update(status="failed", error=_friendly(exc), finished_at=datetime.now(UTC))
     finally:
         files.delete_file(token)
+
+
+def _log_activity(
+    session_factory: sessionmaker[Session], upload_id: int, dataset_id: int, rows: int
+) -> None:
+    """The project's activity log: a dataset made from a file, or its data replaced / added."""
+    with session_factory() as db:
+        upload, dataset = db.get(Upload, upload_id), db.get(Dataset, dataset_id)
+        if upload is None or dataset is None:
+            return
+        user = db.get(User, upload.user_id) if upload.user_id else None
+        how = {"create": "", "replace": "replaced the data with ", "append": "appended "}
+        detail = f"{how.get(upload.mode, '')}{upload.file_name} ({rows:,} rows)"
+        action: Action = "created" if upload.mode == "create" else "uploaded"
+        record(db, user, dataset.project_id, action, "dataset", dataset.id, dataset.name, detail)
+        db.commit()
 
 
 def _friendly(exc: Exception) -> str:
@@ -168,7 +187,7 @@ def _load(
     if not job.path.exists():
         raise ImportStopped("The uploaded file is gone (it's kept for an hour). Upload it again.")
     options = payload.options
-    target = table_columns(job.target_table) if job.target_table else None
+    target = table_columns(job.schema, job.target_table) if job.target_table else None
     if job.target_table and not target:
         raise ImportStopped(f'The table "{job.target_table}" of this dataset no longer exists.')
     preview = build_preview(job.path, options, job.kind, target, job.mode)  # type: ignore[arg-type]
@@ -187,12 +206,18 @@ def _load(
             table = job.target_table
             load_into = table
         else:
-            table = job.target_table or _free_table_name(conn, table_name_for(job.file_name))
+            table = job.target_table or _free_table_name(
+                conn, job.schema, table_name_for(job.file_name)
+            )
             # Replace: fill a new table, then swap it in for the old one (same transaction).
-            load_into = _free_table_name(conn, f"{table}__new") if job.mode == "replace" else table
+            load_into = (
+                _free_table_name(conn, job.schema, f"{table}__new")
+                if job.mode == "replace"
+                else table
+            )
             conn.execute(
                 sql.SQL("CREATE TABLE {} ({})").format(
-                    sql.Identifier(bootstrap.SCHEMA, load_into),
+                    sql.Identifier(job.schema, load_into),
                     sql.SQL(", ").join(
                         sql.SQL("{} {}").format(
                             sql.Identifier(c.name.strip()), sql.SQL(PG_TYPES[c.type])
@@ -201,12 +226,12 @@ def _load(
                     ),
                 )
             )
-        update(table_schema=bootstrap.SCHEMA, table_name=table)
+        update(table_schema=job.schema, table_name=table)
         bad: dict[int, dict[str, Any]] = {}
         null_words: dict[int, dict[str, Any]] = {}
         rows_done = 0
         last_report = time.monotonic()
-        target_sql = sql.Identifier(bootstrap.SCHEMA, load_into)
+        target_sql = sql.Identifier(job.schema, load_into)
         copy_sql = sql.SQL("COPY {} ({}) FROM STDIN").format(
             target_sql, sql.SQL(", ").join(sql.Identifier(c.name.strip()) for c in kept)
         )
@@ -255,10 +280,10 @@ def _load(
                         update(progress=min(progress(), 0.99), rows_done=rows_done)
             ragged = len(source.ragged)
         if job.mode == "replace":
-            conn.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(bootstrap.SCHEMA, table)))
+            conn.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(job.schema, table)))
             conn.execute(
                 sql.SQL("ALTER TABLE {} RENAME TO {}").format(
-                    sql.Identifier(bootstrap.SCHEMA, load_into), sql.Identifier(table)
+                    sql.Identifier(job.schema, load_into), sql.Identifier(table)
                 )
             )
         conn.commit()
@@ -276,12 +301,10 @@ def _load(
     return table, kept, rows_done
 
 
-def drop_table(table: str) -> None:
+def drop_table(schema: str, table: str) -> None:
     """Drop an uploaded table (writer role). Raises psycopg.Error."""
     with psycopg.connect(bootstrap.writer_conninfo()) as conn:
-        conn.execute(
-            sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(bootstrap.SCHEMA, table))
-        )
+        conn.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(schema, table)))
 
 
 def _uploads_connection(db: Session) -> Connection:
@@ -302,8 +325,9 @@ def _create_dataset(
     try:
         with session_factory() as db:
             conn = _uploads_connection(db)
-            details = details_from_connection(conn)
-            source = DatasetSource("table", schema=bootstrap.SCHEMA, table_name=table)
+            details = bootstrap.project_details(project_id)
+            schema = bootstrap.project_schema(project_id)
+            source = DatasetSource("table", schema=schema, table_name=table)
             detected = detect_columns(details, source)
             stats = detect_number_stats(details, source, detected)
             dataset = Dataset(
@@ -311,7 +335,7 @@ def _create_dataset(
                 name=name,
                 connection_id=conn.id,
                 kind="table",
-                schema=bootstrap.SCHEMA,
+                schema=schema,
                 table_name=table,
             )
             merge_columns(dataset, detected, stats)
@@ -331,7 +355,7 @@ def _create_dataset(
             return dataset.id
     except Exception:
         try:
-            drop_table(table)
+            drop_table(bootstrap.project_schema(project_id), table)
         except psycopg.Error:
             log.warning("Couldn't drop upload table %s", table, exc_info=True)
         raise
@@ -346,7 +370,7 @@ def _refresh_dataset(session_factory: sessionmaker[Session], dataset_id: int) ->
         if dataset is None:
             raise ImportStopped("The dataset was deleted during the import.")
         conn = _uploads_connection(db)
-        detected = detect_columns(details_from_connection(conn), DatasetSource(
+        detected = detect_columns(bootstrap.project_details(dataset.project_id), DatasetSource(
             "table", schema=dataset.schema, table_name=dataset.table_name))  # fmt: skip
         merge_columns(dataset, detected)
         dataset.updated_at = func.now()

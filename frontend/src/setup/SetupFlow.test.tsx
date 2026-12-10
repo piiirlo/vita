@@ -66,8 +66,9 @@ function mockBackend(extra: (url: string, method: string, body: Record<string, u
       if (url === "/api/connections/test") return json({ ok: true, error: null });
       if (url === "/api/connections" && method === "POST") return json({ ...CONNECTION, name: body?.name }, 201);
       if (url === "/api/connections/3") return json(CONNECTION);
-      if (url === "/api/connections/3/schemas") return json(["sales"]);
-      if (url === "/api/connections/3/schemas/sales/diagram") return json(DIAGRAM);
+      // Browsing names the project (Part 18: the Uploads connection shows its own files).
+      if (url === "/api/connections/3/schemas?project_id=2") return json(["sales"]);
+      if (url === "/api/connections/3/schemas/sales/diagram?project_id=2") return json(DIAGRAM);
       if (url === "/api/query") {
         return json({
           columns: [{ name: "order_date", type: "date", db_type: "date" }, { name: "channel", type: "string", db_type: "text" }, { name: "quantity", type: "number", db_type: "int4" }],

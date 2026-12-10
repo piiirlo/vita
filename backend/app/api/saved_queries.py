@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.activity import record
 from app.api.auth import CurrentUser
 from app.api.connections import connection_for
 from app.api.projects import resolve_project, same_project
@@ -78,6 +79,8 @@ def create_saved_query(payload: SavedQueryIn, db: DbSession, user: CurrentUser) 
     _apply(db, saved, payload, user)
     db.add(saved)
     db.commit()
+    record(db, user, saved.project_id, "created", "saved_query", saved.id, saved.name)
+    db.commit()
     db.refresh(saved)
     return saved
 
@@ -93,6 +96,7 @@ def update_saved_query(
 ) -> SavedQuery:
     saved = _get_or_404(db, query_id, user)
     _apply(db, saved, payload, user)
+    record(db, user, saved.project_id, "changed", "saved_query", saved.id, saved.name)
     db.commit()
     db.refresh(saved)
     return saved
@@ -100,6 +104,8 @@ def update_saved_query(
 
 @router.delete("/{query_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_saved_query(query_id: int, db: DbSession, user: CurrentUser) -> Response:
-    db.delete(_get_or_404(db, query_id, user))
+    saved = _get_or_404(db, query_id, user)
+    record(db, user, saved.project_id, "deleted", "saved_query", saved.id, saved.name)
+    db.delete(saved)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

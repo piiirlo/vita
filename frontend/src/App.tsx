@@ -5,6 +5,7 @@ import { useAuth } from "./auth/auth.ts";
 import ForcePasswordChange from "./auth/ForcePasswordChange.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import Toaster from "./components/Toaster.tsx";
+import SharedDashboardPage from "./pages/SharedDashboardPage.tsx";
 import { SkeletonLines } from "./components/ui/skeleton.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import BrowsePage from "./pages/BrowsePage.tsx";
@@ -47,6 +48,17 @@ export default function App() {
   const { state, error, retry } = useAuth();
   const location = useLocation();
 
+  // Share links (Part 18) open without the shell; public ones without a login.
+  if (location.pathname.startsWith("/s/")) {
+    return (
+      <>
+        <Routes>
+          <Route path="/s/:token" element={<SharedDashboardPage />} />
+        </Routes>
+        <Toaster />
+      </>
+    );
+  }
   if (location.pathname === "/login") {
     return (
       <>

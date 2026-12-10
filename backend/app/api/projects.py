@@ -13,9 +13,11 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.activity import record
 from app.api.auth import require_user
 from app.db import get_db
 from app.models import (
+    ActivityEntry,
     Chart,
     Connection,
     Dashboard,
@@ -28,6 +30,7 @@ from app.models import (
 )
 from app.permissions import Role, project_ids, require_role, role_in
 from app.schemas.projects import (
+    ActivityOut,
     CandidateOut,
     MemberIn,
     MemberOut,
@@ -36,8 +39,9 @@ from app.schemas.projects import (
     ProjectOut,
     SetupDraftIn,
 )
+from app.settings_store import can_create_projects
+from app.uploads.bootstrap import drop_project_space
 from app.uploads.datasets import is_upload_dataset
-from app.uploads.importer import drop_table as drop_upload_table
 
 log = logging.getLogger(__name__)
 
@@ -202,6 +206,8 @@ def list_projects(db: DbSession, user: CurrentUser) -> list[ProjectOut]:
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(payload: ProjectIn, db: DbSession, user: CurrentUser) -> ProjectOut:
+    if not can_create_projects(db, user.is_admin):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an admin can create projects.")
     name = payload.name.strip()
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Give the project a name.")
@@ -215,6 +221,8 @@ def create_project(payload: ProjectIn, db: DbSession, user: CurrentUser) -> Proj
         raise _name_taken(name) from None
     add_owner(db, project, user)
     _commit(db, name)
+    record(db, user, project.id, "created", "project", project.id, project.name)
+    db.commit()
     db.refresh(project)
     return _out(db, project, user)
 
@@ -233,7 +241,9 @@ def update_project(
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Give the project a name.")
     _check_name_free(db, name, project_id)
+    detail = f"renamed from {project.name}" if project.name != name else None
     project.name = name
+    record(db, user, project.id, "changed", "project", project.id, name, detail)
     project.description = (payload.description or "").strip() or None
     _commit(db, name)
     db.refresh(project)
@@ -288,17 +298,12 @@ def delete_project(
             .options(selectinload(Dataset.connection))
         )
     )
-    # Uploaded tables read only by this project's datasets.
     mine = {d.id for d in datasets}
-    tables = {d.table_name for d in datasets if is_upload_dataset(d) and d.table_name}
-    others = db.scalars(
-        select(Dataset)
-        .where(Dataset.project_id != project_id)
-        .options(selectinload(Dataset.connection))
+    # Its uploaded tables live in its own schema (Part 18): dropped with it.
+    has_uploads = (
+        any(is_upload_dataset(d) for d in datasets)
+        or db.scalar(select(Upload.id).where(Upload.project_id == project_id).limit(1)) is not None
     )
-    for other in others:
-        if other.id not in mine and other.table_name in tables and is_upload_dataset(other):
-            tables.discard(other.table_name)
 
     db.execute(delete(Dashboard).where(Dashboard.project_id == project_id))
     db.execute(delete(Chart).where(Chart.project_id == project_id))
@@ -312,16 +317,20 @@ def delete_project(
     db.execute(delete(Connection).where(Connection.project_id == project_id))
     db.delete(project)
     db.commit()
-    for table in sorted(tables):
-        # After the commit: a table that can't be dropped is only wasted space.
+    if has_uploads:
+        # After the commit: a schema that can't be dropped is only wasted space.
         try:
-            drop_upload_table(table)
+            drop_project_space(project_id)
         except psycopg.Error:
-            log.warning("Couldn't drop upload table %s", table, exc_info=True)
+            log.warning("Couldn't drop the uploads of project %s", project_id, exc_info=True)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ---------- members (Part 18) ----------
+
+
+def _who(person: User) -> str:
+    return person.name or person.email or person.username
 
 
 def _members(db: Session, project_id: int) -> list[MemberOut]:
@@ -405,10 +414,12 @@ def set_member(
         if person.is_disabled:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "This user is disabled.")
         db.add(ProjectMember(project_id=project_id, user_id=user_id, role=payload.role))
+        record(db, user, project_id, "created", "member", person.id, _who(person), payload.role)
     elif member.role != payload.role:
         if payload.role != "owner":
             _keep_an_owner(db, project_id, member)
         member.role = payload.role
+        record(db, user, project_id, "changed", "member", person.id, _who(person), payload.role)
     db.commit()
     return _members(db, project_id)
 
@@ -421,6 +432,28 @@ def remove_member(
     member = db.get(ProjectMember, (project_id, user_id))
     if member is not None:
         _keep_an_owner(db, project_id, member)
+        person = db.get(User, user_id)
+        name = _who(person) if person else f"user {user_id}"
+        record(db, user, project_id, "deleted", "member", user_id, name, member.role)
         db.delete(member)
         db.commit()
     return _members(db, project_id)
+
+
+# ---------- activity log (Part 18 round 2) ----------
+
+
+@router.get("/{project_id}/activity", response_model=list[ActivityOut])
+def project_activity(
+    project_id: int,
+    db: DbSession,
+    user: CurrentUser,
+    before: int | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[ActivityEntry]:
+    """Newest first; `before` = the last id already shown (Load more). Owners and admins."""
+    project_for(db, user, project_id, "owner")
+    stmt = select(ActivityEntry).where(ActivityEntry.project_id == project_id)
+    if before is not None:
+        stmt = stmt.where(ActivityEntry.id < before)
+    return list(db.scalars(stmt.order_by(ActivityEntry.id.desc()).limit(limit)))

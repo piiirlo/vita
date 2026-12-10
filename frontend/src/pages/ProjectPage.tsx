@@ -18,6 +18,7 @@ import { SkeletonLines } from "../components/ui/skeleton.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import { errorText } from "../datasets/format.ts";
 import DeleteProjectDialog from "../projects/DeleteProjectDialog.tsx";
+import ActivityPanel from "../projects/ActivityPanel.tsx";
 import MembersPanel from "../projects/MembersPanel.tsx";
 import NameDialog from "../projects/NameDialog.tsx";
 import { projectHome, projectPath } from "../projects/paths.ts";
@@ -224,6 +225,7 @@ export default function ProjectPage() {
       )}
 
       {isOwner && <MembersPanel projectId={ctx.id} />}
+      {isOwner && <ActivityPanel projectId={ctx.id} />}
 
       {dialog === "dashboard" && project && (
         <NameDialog

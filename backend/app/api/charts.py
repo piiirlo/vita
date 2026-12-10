@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
+from app.activity import record
 from app.api.auth import CurrentUser
 from app.api.connections import saved_connection_details
 from app.api.datasets import ensure_time_columns
@@ -64,8 +65,13 @@ def chart_data(payload: ChartDataRequest, db: DbSession, user: CurrentUser) -> C
     viewer = require_dataset_role(db, user, payload.query.dataset_id, "viewer") == "viewer"
     if viewer:
         check_chart_data_access(db, user, payload)
+    return run_chart_data(db, payload, hide_sql=viewer)
+
+
+def run_chart_data(db: Session, payload: ChartDataRequest, hide_sql: bool) -> ChartDataOut:
+    """Chart data once access is checked (also share links, app/api/shares.py)."""
     dataset = ensure_time_columns(db, payload.query.dataset_id)
-    details = saved_connection_details(dataset.connection)
+    details = saved_connection_details(dataset.connection, dataset.project_id)
     # Dashboard filters become part of the query, hence of the SQL and the cache key.
     merged = merge_dashboard_filters(
         dataset, details.db_type, payload.query, payload.dashboard_filters
@@ -77,7 +83,7 @@ def chart_data(payload: ChartDataRequest, db: DbSession, user: CurrentUser) -> C
     except QueryError as error:
         _query_error(error)
     range_fields = {
-        "sql": "" if viewer else built.sql,  # no SQL for Viewers (Part 18)
+        "sql": "" if hide_sql else built.sql,  # no SQL for Viewers (Part 18)
         "range_start": built.time_start,
         "range_end": built.time_end - timedelta(days=1) if built.time_end else None,
         "dashboard_filters_applied": merged.applied,
@@ -268,6 +274,8 @@ def create_chart(payload: ChartIn, db: DbSession, user: CurrentUser) -> ChartOut
     _apply(db, chart, payload, user)
     db.add(chart)
     _commit(db, chart.name)
+    record(db, user, chart.project_id, "created", "chart", chart.id, chart.name)
+    db.commit()
     return _out(_get_or_404(db, chart.id), db)
 
 
@@ -280,6 +288,7 @@ def get_chart(chart_id: int, db: DbSession, user: CurrentUser) -> ChartOut:
 def update_chart(chart_id: int, payload: ChartIn, db: DbSession, user: CurrentUser) -> ChartOut:
     chart = _get_or_404(db, chart_id, user, "editor")
     _apply(db, chart, payload, user)
+    record(db, user, chart.project_id, "changed", "chart", chart.id, chart.name)
     _commit(db, chart.name)
     db.expire_all()
     return _out(_get_or_404(db, chart.id), db)
@@ -306,6 +315,7 @@ def delete_chart(chart_id: int, db: DbSession, user: CurrentUser) -> Response:
                 "dashboards": used_by,
             },
         )
+    record(db, user, chart.project_id, "deleted", "chart", chart.id, chart.name)
     db.delete(chart)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

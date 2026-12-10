@@ -2,6 +2,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
 
+import psycopg
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import Connection as SAConnection
@@ -9,6 +10,7 @@ from sqlalchemy import Inspector, inspect, or_, select
 from sqlalchemy.exc import IntegrityError, NoSuchTableError
 from sqlalchemy.orm import Session
 
+from app.activity import record
 from app.api.auth import CurrentUser
 from app.api.projects import resolve_project
 from app.browsing import read_columns
@@ -23,13 +25,7 @@ from app.engines import (
     details_from_connection,
 )
 from app.models import Connection, Dataset, User
-from app.permissions import (
-    check_uploads_table,
-    project_ids,
-    require_admin,
-    require_connection,
-    uploads_tables,
-)
+from app.permissions import project_ids, require_admin, require_connection, require_role
 from app.schemas.connections import (
     ColumnInfo,
     ConnectionCreate,
@@ -40,6 +36,7 @@ from app.schemas.connections import (
     TableInfo,
     TestResult,
 )
+from app.uploads.bootstrap import project_details, project_schema
 
 router = APIRouter()
 
@@ -81,7 +78,18 @@ def _not_builtin(conn: Connection, action: str) -> None:
         )
 
 
-def saved_connection_details(conn: Connection) -> ConnectionDetails:
+def saved_connection_details(conn: Connection, project_id: int | None = None) -> ConnectionDetails:
+    """How to connect. The built-in Uploads connection with a project connects as that
+    project's own role (it only reads the project's schema, Part 18); without one, as the
+    shared reader, which reads nothing. Callers check the user's role in the project."""
+    if conn.builtin is not None and project_id is not None:
+        try:
+            return project_details(project_id)
+        except psycopg.Error:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "The Uploads database can't be reached (see the server log).",
+            ) from None
     try:
         return details_from_connection(conn)
     except InvalidToken:
@@ -159,6 +167,8 @@ def create_connection(payload: ConnectionCreate, db: DbSession, user: CurrentUse
     )
     db.add(conn)
     _commit_or_409(db)
+    record(db, user, conn.project_id, "created", "connection", conn.id, conn.name)
+    db.commit()
     db.refresh(conn)
     return conn
 
@@ -213,6 +223,7 @@ def update_connection(
     elif payload.password:
         conn.password_encrypted = encrypt_password(payload.password)
     # else: empty password keeps the saved one
+    record(db, user, conn.project_id, "changed", "connection", conn.id, conn.name)
     _commit_or_409(db)
     db.refresh(conn)
     return conn
@@ -239,6 +250,7 @@ def delete_connection(connection_id: int, db: DbSession, user: CurrentUser) -> R
                 "datasets": used_by,
             },
         )
+    record(db, user, conn.project_id, "deleted", "connection", conn.id, conn.name)
     db.delete(conn)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -250,11 +262,28 @@ def test_saved_connection(connection_id: int, db: DbSession, user: CurrentUser) 
 
 
 # ---------- browsing ----------
+#
+# On the built-in Uploads connection a `project_id` says whose files to browse: it runs as
+# that project's role, which only sees the project's own schema (Part 18).
+
+
+def _browse_details(
+    db: Session, user: User, connection_id: int, project_id: int | None
+) -> tuple[Connection, ConnectionDetails]:
+    conn = connection_for(db, user, connection_id)
+    if conn.builtin is not None and project_id is not None:
+        require_role(db, user, project_id, "editor", "Project not found")
+    return conn, saved_connection_details(conn, project_id)
 
 
 @router.get("/{connection_id}/schemas", response_model=list[str])
-def list_schemas(connection_id: int, db: DbSession, user: CurrentUser) -> list[str]:
-    details = saved_connection_details(connection_for(db, user, connection_id))
+def list_schemas(
+    connection_id: int, db: DbSession, user: CurrentUser, project_id: int | None = None
+) -> list[str]:
+    conn, details = _browse_details(db, user, connection_id, project_id)
+    if conn.builtin is not None:
+        # Only the project's own schema (the others' names are no business of theirs).
+        return [project_schema(project_id)] if project_id is not None else []
     with _inspector(details) as insp:
         names = insp.get_schema_names()
     return sorted(n for n in names if n not in SYSTEM_SCHEMAS and not n.startswith("pg_temp"))
@@ -262,20 +291,19 @@ def list_schemas(connection_id: int, db: DbSession, user: CurrentUser) -> list[s
 
 @router.get("/{connection_id}/schemas/{schema}/tables", response_model=list[TableInfo])
 def list_tables(
-    connection_id: int, schema: str, db: DbSession, user: CurrentUser
+    connection_id: int,
+    schema: str,
+    db: DbSession,
+    user: CurrentUser,
+    project_id: int | None = None,
 ) -> list[TableInfo]:
-    conn = connection_for(db, user, connection_id)
-    details = saved_connection_details(conn)
-    mine = uploads_tables(db, user) if conn.builtin is not None else None
+    _, details = _browse_details(db, user, connection_id, project_id)
     with _inspector(details) as insp:
         if not insp.has_schema(schema):
             raise HTTPException(status.HTTP_404_NOT_FOUND, f'Schema "{schema}" not found')
         tables = [TableInfo(name=n, type="table") for n in insp.get_table_names(schema=schema)]
         views = [TableInfo(name=n, type="view") for n in insp.get_view_names(schema=schema)]
-    found = tables + views
-    if mine is not None:  # the Uploads database: only the user's own projects' files
-        found = [t for t in found if t.name.lower() in mine]
-    return sorted(found, key=lambda t: t.name)
+    return sorted(tables + views, key=lambda t: t.name)
 
 
 @router.get(
@@ -283,11 +311,14 @@ def list_tables(
     response_model=list[ColumnInfo],
 )
 def list_columns(
-    connection_id: int, schema: str, table: str, db: DbSession, user: CurrentUser
+    connection_id: int,
+    schema: str,
+    table: str,
+    db: DbSession,
+    user: CurrentUser,
+    project_id: int | None = None,
 ) -> list[ColumnInfo]:
-    conn = connection_for(db, user, connection_id)
-    check_uploads_table(db, user, conn, table)
-    details = saved_connection_details(conn)
+    _, details = _browse_details(db, user, connection_id, project_id)
     try:
         with _inspector(details) as insp:
             db_conn = insp.bind
@@ -301,20 +332,18 @@ def list_columns(
 
 @router.get("/{connection_id}/schemas/{schema}/diagram", response_model=SchemaDiagram)
 def schema_diagram(
-    connection_id: int, schema: str, db: DbSession, user: CurrentUser
+    connection_id: int,
+    schema: str,
+    db: DbSession,
+    user: CurrentUser,
+    project_id: int | None = None,
 ) -> SchemaDiagram:
     """Tables, columns and foreign keys of one schema (the Browse page's diagram view)."""
-    conn = connection_for(db, user, connection_id)
-    mine = uploads_tables(db, user) if conn.builtin is not None else None
-    details = saved_connection_details(conn)
+    _, details = _browse_details(db, user, connection_id, project_id)
     db.close()
     with _inspector(details) as insp:
         if not insp.has_schema(schema):
             raise HTTPException(status.HTTP_404_NOT_FOUND, f'Schema "{schema}" not found')
         db_conn = insp.bind
         assert isinstance(db_conn, SAConnection)  # _inspector inspects a connection
-        diagram = read_schema_diagram(db_conn, details.db_type, schema)
-    if mine is not None:  # the Uploads database: only the user's own projects' files
-        diagram.tables = [t for t in diagram.tables if t.name.lower() in mine]
-        diagram.foreign_keys = []  # uploaded tables have none
-    return diagram
+        return read_schema_diagram(db_conn, details.db_type, schema)

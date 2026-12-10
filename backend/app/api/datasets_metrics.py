@@ -5,6 +5,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException, Response, status
 
+from app.activity import record
 from app.api.auth import CurrentUser
 from app.api.datasets_common import (
     QUERY_ERROR_RESPONSES,
@@ -71,6 +72,16 @@ def create_metric(
     )
     dataset.metrics.append(metric)
     touch(dataset)
+    record(
+        db,
+        user,
+        dataset.project_id,
+        "changed",
+        "dataset",
+        dataset.id,
+        dataset.name,
+        f"added the metric {name}",
+    )
     commit(db, _metric_conflict(name))
     db.refresh(metric)
     return metric
@@ -105,6 +116,16 @@ def update_metric(
     metric.description = clean(payload.description)
     metric.number_format = clean(payload.number_format)
     touch(dataset)
+    record(
+        db,
+        user,
+        dataset.project_id,
+        "changed",
+        "dataset",
+        dataset.id,
+        dataset.name,
+        f"changed the metric {metric.name}",
+    )
     commit(db, _metric_conflict(name))
     db.refresh(metric)
     return metric
@@ -122,6 +143,16 @@ def delete_metric(dataset_id: int, metric_id: int, db: DbSession, user: CurrentU
     check_metric_unused(db, dataset, metric)
     dataset.metrics.remove(metric)
     touch(dataset)
+    record(
+        db,
+        user,
+        dataset.project_id,
+        "changed",
+        "dataset",
+        dataset.id,
+        dataset.name,
+        f"removed the metric {metric.name}",
+    )
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

@@ -1,7 +1,8 @@
 import { Plus } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router";
-import { createProject, listProjects, type Project } from "../api.ts";
+import { createProject, getSettings, listProjects, type Project } from "../api.ts";
+import { useIsAdmin } from "../projects/roles.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
 import { SkeletonLines } from "../components/ui/skeleton.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
@@ -31,6 +32,17 @@ export default function HomePage() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // Who may create projects is an admin setting (Part 18): admins only, or everyone.
+  const isAdmin = useIsAdmin();
+  const [everyoneCreates, setEveryoneCreates] = useState(false);
+  const canCreate = isAdmin || everyoneCreates;
+
+  useEffect(() => {
+    if (isAdmin) return;
+    getSettings()
+      .then((s) => setEveryoneCreates(s.project_creation === "everyone"))
+      .catch(() => setEveryoneCreates(false));
+  }, [isAdmin]);
 
   useEffect(() => {
     listProjects()
@@ -58,10 +70,12 @@ export default function HomePage() {
             </p>
           )}
         </div>
-        <button type="button" className="primary pill magnetic" onClick={() => setCreating(true)}>
-          <Plus size={18} strokeWidth={2.4} aria-hidden />
-          New project
-        </button>
+        {canCreate && (
+          <button type="button" className="primary pill magnetic" onClick={() => setCreating(true)}>
+            <Plus size={18} strokeWidth={2.4} aria-hidden />
+            New project
+          </button>
+        )}
       </header>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
@@ -71,12 +85,14 @@ export default function HomePage() {
           {projects.map((p) => (
             <Folder key={p.id} project={p} onOpen={() => void navigate(projectHome(p.id))} />
           ))}
-          <button type="button" className="new-tile" onClick={() => setCreating(true)}>
-            <span className="plus-circle" aria-hidden>
-              <Plus size={20} strokeWidth={2.4} />
-            </span>
-            New project
-          </button>
+          {canCreate && (
+            <button type="button" className="new-tile" onClick={() => setCreating(true)}>
+              <span className="plus-circle" aria-hidden>
+                <Plus size={20} strokeWidth={2.4} />
+              </span>
+              New project
+            </button>
+          )}
         </section>
       )}
 

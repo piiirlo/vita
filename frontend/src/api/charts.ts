@@ -1,7 +1,7 @@
 /** Charts and chart data: /api/charts, /api/chart-data (types mirror backend/app/schemas). */
 
 import type { AppliedDashboardFilter } from "./dashboards.ts";
-import { cancellable, inProject, json, request, withProject } from "./http.ts";
+import { cancellable, inProject, json, request, sharedItem, sharedPath, withProject } from "./http.ts";
 import type { QueryResult } from "./queries.ts";
 
 
@@ -151,7 +151,7 @@ export const fetchChartData = (
   dashboardFilters: AppliedDashboardFilter[] = [],
 ) =>
   cancellable(signal, (runId) =>
-    request<ChartDataResult>("/api/chart-data", {
+    request<ChartDataResult>(sharedPath("/chart-data", "/api/chart-data"), {
       method: "POST",
       body: json({
         viz_type: vizType,
@@ -173,7 +173,10 @@ export function listCharts(q?: string) {
   return request<SavedChart[]>(withProject(`/api/charts${query ? `?${query}` : ""}`));
 }
 
-export const getChart = (id: number) => request<SavedChart>(`/api/charts/${id}`);
+export const getChart = (id: number) => {
+  const item = sharedItem<SavedChart>("charts", id);
+  return item ? Promise.resolve(item) : request<SavedChart>(`/api/charts/${id}`);
+};
 
 export const createChart = (input: ChartInput) =>
   request<SavedChart>("/api/charts", { method: "POST", body: json(inProject(input)) });

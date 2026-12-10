@@ -13,7 +13,7 @@ from app.api.connections import connection_for, get_connection_or_404, saved_con
 from app.db import get_db
 from app.engines import ConnectionDetails
 from app.models import QueryHistory
-from app.permissions import check_uploads_sql
+from app.permissions import require_role
 from app.query import DEFAULT_LIMIT, DEFAULT_TIMEOUT_SECONDS, QueryError, run_query
 from app.query.cancel import cancel_run, tracked
 from app.schemas.query import (
@@ -24,6 +24,7 @@ from app.schemas.query import (
     QueryRequest,
     QueryResultOut,
 )
+from app.uploads.bootstrap import admin_details
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -39,8 +40,10 @@ DbSession = Annotated[Session, Depends(get_db)]
 def post_query(payload: QueryRequest, db: DbSession, user: CurrentUser) -> QueryResultOut:
     """SQL Lab: editors and owners of the connection's project."""
     conn = connection_for(db, user, payload.connection_id)
-    check_uploads_sql(db, user, conn, payload.sql)
-    details = saved_connection_details(conn)
+    project_id = payload.project_id if conn.builtin is not None else None
+    if project_id is not None:
+        require_role(db, user, project_id, "editor", "Project not found")
+    details = saved_connection_details(conn, project_id)
     connection_id = conn.id
     user_id = user.id
     db.close()  # don't hold a metadata-DB connection while the query runs
@@ -81,7 +84,10 @@ def cancel_query(payload: CancelRequest, db: DbSession) -> Response:
     a run that already ended (or hasn't started) needs nothing more from the browser."""
 
     def details_for(connection_id: int) -> ConnectionDetails:
-        return saved_connection_details(get_connection_or_404(db, connection_id))
+        conn = get_connection_or_404(db, connection_id)
+        if conn.builtin is not None:  # it ran as a project's role (Part 18)
+            return admin_details()
+        return saved_connection_details(conn)
 
     try:
         cancel_run(db, payload.run_id, details_for)

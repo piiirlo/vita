@@ -56,6 +56,12 @@ def uploads_db(
             "SELECT tablename FROM pg_tables WHERE schemaname = %s", (bootstrap.SCHEMA,)
         ).fetchall():
             admin.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(bootstrap.SCHEMA, table)))
+        # Project ids start at 1 again in every test: their schemas go too (Part 18).
+        for (schema,) in admin.execute(
+            "SELECT nspname FROM pg_namespace WHERE nspname LIKE %s", (r"project\_%",)
+        ).fetchall():
+            admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+    bootstrap._ready.clear()
     with session_factory() as session:
         bootstrap.ensure_connection(session, uploads_server)
     return uploads_server
@@ -91,10 +97,12 @@ def uploads_connection_id(client: TestClient) -> int:
     return int(next(c["id"] for c in connections if c["builtin"] == "uploads"))
 
 
-def reader(server: bootstrap.UploadsServer) -> psycopg.Connection[Any]:
+def reader(server: bootstrap.UploadsServer, project_id: int = 1) -> psycopg.Connection[Any]:
+    """The project's own role (Part 18): what the Uploads connection uses for its queries."""
+    role = bootstrap.project_role(project_id, server)
     return psycopg.connect(
-        host=server.host, port=server.port, dbname=server.database, user=server.reader,
-        password=server.password(server.reader),
+        host=server.host, port=server.port, dbname=server.database, user=role,
+        password=bootstrap.derived_password(role),
     )  # fmt: skip
 
 
@@ -124,7 +132,7 @@ def test_a_french_csv_becomes_a_dataset_you_can_chart(
     dataset = client.get(f"/api/datasets/{job['dataset_id']}").json()
     assert (dataset["name"], dataset["schema"], dataset["table_name"]) == (
         "Ventes mars 2024",
-        "uploads",
+        "project_1",
         "ventes_mars_2024",
     )
     assert dataset["main_time_column"] == "date_de_vente"
@@ -226,7 +234,7 @@ def test_stop_on_error_imports_nothing(
     )
     assert job["dataset_id"] is None
     with reader(uploads_db) as conn:
-        assert conn.execute("SELECT to_regclass('uploads.strict')").fetchone() == (None,)
+        assert conn.execute("SELECT to_regclass('project_1.strict')").fetchone() == (None,)
 
 
 def test_ambiguous_dates_block_the_import_until_answered(
@@ -369,12 +377,15 @@ def test_uploads_are_select_only_through_run_query(
     job = do_import(client, preview_of(client, "a,b\n1,2\n", "secure.csv"))
     conn_id = uploads_connection_id(client)
     ok = client.post(
-        "/api/query", json={"connection_id": conn_id, "sql": 'SELECT * FROM uploads."secure"'}
+        "/api/query",
+        json={"connection_id": conn_id, "project_id": 1, "sql": 'SELECT * FROM project_1."secure"'},
     )
     assert ok.status_code == 200 and ok.json()["rows"] == [[1, 2]]
-    for statement in ['DELETE FROM uploads."secure"', "CREATE TABLE uploads.evil (a int)",
-                      'DROP TABLE uploads."secure"']:  # fmt: skip
-        refused = client.post("/api/query", json={"connection_id": conn_id, "sql": statement})
+    for statement in ['DELETE FROM project_1."secure"', "CREATE TABLE project_1.evil (a int)",
+                      'DROP TABLE project_1."secure"']:  # fmt: skip
+        refused = client.post(
+            "/api/query", json={"connection_id": conn_id, "project_id": 1, "sql": statement}
+        )
         assert refused.status_code == 400, statement
     assert job["status"] == "done"
 
@@ -385,9 +396,9 @@ def test_the_reader_role_itself_cannot_write(
     """Even outside run_query (direct SQL with the connection's own credentials)."""
     do_import(client, preview_of(client, "a\n1\n", "locked.csv"))
     for statement in [
-        "CREATE TABLE uploads.evil (a int)",
-        "INSERT INTO uploads.locked VALUES (2)",
-        "DROP TABLE uploads.locked",
+        "CREATE TABLE project_1.evil (a int)",
+        "INSERT INTO project_1.locked VALUES (2)",
+        "DROP TABLE project_1.locked",
         "CREATE TABLE public.evil (a int)",
     ]:
         with reader(uploads_db) as conn:
@@ -395,7 +406,7 @@ def test_the_reader_role_itself_cannot_write(
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 conn.execute(statement)
     with reader(uploads_db) as conn:
-        assert conn.execute("SELECT count(*) FROM uploads.locked").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM project_1.locked").fetchone() == (1,)
 
 
 def test_the_upload_roles_cannot_open_the_metadata_database(
@@ -497,7 +508,7 @@ def test_excel_sheets_types_and_formulas(client: TestClient, uploads_db: Any) ->
     with reader(uploads_db) as conn:
         rows = conn.execute(
             sql.SQL("SELECT price, double, sold_at, paid, note FROM {} ORDER BY price").format(
-                sql.Identifier(bootstrap.SCHEMA, job["table_name"])
+                sql.Identifier(bootstrap.project_schema(1), job["table_name"])
             )
         ).fetchall()
     assert rows == [
@@ -618,7 +629,7 @@ def test_replace_keeps_labels_metrics_and_charts(
     assert source["uploaded_by"] is not None
     with reader(uploads_db) as conn:
         tables = [r[0] for r in conn.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'uploads'")]  # fmt: skip
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'project_1'")]  # fmt: skip
     assert tables == [dataset["table_name"]]  # no leftover __new table
 
 
@@ -688,7 +699,7 @@ def test_replace_and_append_only_for_uploaded_datasets(
 def table_exists(server: bootstrap.UploadsServer, table: str) -> bool:
     with reader(server) as conn:
         row = conn.execute(
-            "SELECT count(*) FROM pg_tables WHERE schemaname = 'uploads' AND tablename = %s",
+            "SELECT count(*) FROM pg_tables WHERE schemaname = 'project_1' AND tablename = %s",
             (table,),
         ).fetchone()
     return row == (1,)
@@ -714,10 +725,10 @@ def test_delete_table_blocked_while_other_datasets_use_it(
     table = dataset["table_name"]
     uploads_id = uploads_connection_id(client)
     twin = client.post("/api/datasets", json={"name": "Twin", "connection_id": uploads_id,
-        "kind": "table", "schema": "uploads", "table_name": table})  # fmt: skip
+        "kind": "table", "schema": "project_1", "table_name": table})  # fmt: skip
     assert twin.status_code == 201, twin.text
     query = client.post("/api/datasets", json={"name": "By region", "connection_id": uploads_id,
-        "kind": "sql", "sql": f"SELECT region, SUM(amount) AS s FROM uploads.{table} GROUP BY region"})  # fmt: skip
+        "kind": "sql", "sql": f"SELECT region, SUM(amount) AS s FROM project_1.{table} GROUP BY region"})  # fmt: skip
     assert query.status_code == 201, query.text
 
     blocked = client.delete(f"/api/datasets/{dataset['id']}?drop_table=true")
@@ -740,20 +751,21 @@ def test_startup_repairs_tables_restored_from_a_backup(
 ) -> None:
     # restore.sh restores with --no-owner --no-acl: tables belong to the admin, the reader
     # has no grant. Startup gives them back to the writer and the reader.
+    bootstrap.ensure_project_space(1)
     with psycopg.connect(bootstrap._admin_conninfo(TEST_UPLOADS_DB), autocommit=True) as admin:
-        admin.execute("CREATE TABLE uploads.restored (n integer)")
-        admin.execute("INSERT INTO uploads.restored VALUES (1), (2)")
+        admin.execute("CREATE TABLE project_1.restored (n integer)")
+        admin.execute("INSERT INTO project_1.restored VALUES (1), (2)")
     with reader(uploads_db) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
-        conn.execute("SELECT count(*) FROM uploads.restored")
+        conn.execute("SELECT count(*) FROM project_1.restored")
     bootstrap.ensure_database()
     with reader(uploads_db) as conn:
-        assert conn.execute("SELECT count(*) FROM uploads.restored").fetchone() == (2,)
+        assert conn.execute("SELECT count(*) FROM project_1.restored").fetchone() == (2,)
     with psycopg.connect(bootstrap.writer_conninfo()) as conn:
         owner = conn.execute(
-            "SELECT tableowner FROM pg_tables WHERE schemaname = 'uploads' AND tablename = 'restored'"
+            "SELECT tableowner FROM pg_tables WHERE schemaname = 'project_1' AND tablename = 'restored'"
         ).fetchone()
         assert owner == (uploads_db.writer,)
-        conn.execute("DROP TABLE uploads.restored")  # the writer owns it now
+        conn.execute("DROP TABLE project_1.restored")  # the writer owns it now
         conn.commit()
 
 
@@ -860,7 +872,7 @@ def test_superstore_dates_are_day_first_and_postal_codes_stay_text(
     with reader(uploads_db) as conn:
         rows = conn.execute(
             sql.SQL("SELECT order_date, postal_code FROM {} ORDER BY row_id").format(
-                sql.Identifier(bootstrap.SCHEMA, job["table_name"])
+                sql.Identifier(bootstrap.project_schema(1), job["table_name"])
             )
         ).fetchall()
     assert [r[1] for r in rows][-1] == "02134"  # leading zero kept

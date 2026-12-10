@@ -49,6 +49,8 @@ def test_every_api_route_is_protected_except_health_and_login(anon_client: TestC
         path = getattr(route, "path", "")
         if not path.startswith("/api/") or path in open_paths:
             continue
+        if path.startswith("/api/shared/"):  # share links check on their own (test_shares.py)
+            continue
         method = sorted(getattr(route, "methods", {"GET"}))[0]
         concrete = path.replace("{", "").replace("}", "")  # e.g. /api/charts/chart_id
         response = anon_client.request(method, concrete, json={})

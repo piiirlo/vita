@@ -9,6 +9,7 @@ from sqlalchemy import Select, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.activity import record
 from app.api.auth import CurrentUser
 from app.api.projects import resolve_project, same_project
 from app.dashboard_grid import GRID_COLUMNS, first_free_spot
@@ -230,6 +231,8 @@ def create_dashboard(payload: DashboardIn, db: DbSession, user: CurrentUser) -> 
     _apply(db, dashboard, payload, user)
     db.add(dashboard)
     _commit(db, dashboard.name, dashboard.project_id)
+    record(db, user, dashboard.project_id, "created", "dashboard", dashboard.id, dashboard.name)
+    db.commit()
     return _out(db, _get_or_404(db, dashboard.id))
 
 
@@ -244,6 +247,7 @@ def update_dashboard(
 ) -> DashboardOut:
     dashboard = _get_or_404(db, dashboard_id, user, "editor")
     _apply(db, dashboard, payload, user)
+    record(db, user, dashboard.project_id, "changed", "dashboard", dashboard.id, dashboard.name)
     _commit(db, dashboard.name, dashboard.project_id)
     db.expire_all()
     return _out(db, _get_or_404(db, dashboard_id))
@@ -251,7 +255,9 @@ def update_dashboard(
 
 @router.delete("/{dashboard_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_dashboard(dashboard_id: int, db: DbSession, user: CurrentUser) -> Response:
-    db.delete(_get_or_404(db, dashboard_id, user, "editor"))
+    dashboard = _get_or_404(db, dashboard_id, user, "editor")
+    record(db, user, dashboard.project_id, "deleted", "dashboard", dashboard.id, dashboard.name)
+    db.delete(dashboard)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -286,6 +292,9 @@ def duplicate_dashboard(dashboard_id: int, db: DbSession, user: CurrentUser) -> 
     _set_layout(db, copy, [dict(t) for t in source.layout])
     db.add(copy)
     _commit(db, copy.name, copy.project_id)
+    detail = f"copy of {source.name}"
+    record(db, user, copy.project_id, "created", "dashboard", copy.id, copy.name, detail)
+    db.commit()
     return _out(db, _get_or_404(db, copy.id))
 
 
@@ -312,6 +321,11 @@ def add_chart(
         h=NEW_CHART_TILE_H,
     )
     _set_layout(db, dashboard, [*dashboard.layout, tile.model_dump(mode="json")])
+    chart = db.get(Chart, payload.chart_id)
+    detail = f"added the chart {chart.name}" if chart else "added a chart"
+    record(
+        db, user, dashboard.project_id, "changed", "dashboard", dashboard.id, dashboard.name, detail
+    )
     _commit(db, dashboard.name, dashboard.project_id)
     db.expire_all()
     return _out(db, _get_or_404(db, dashboard_id))

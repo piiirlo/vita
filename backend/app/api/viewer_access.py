@@ -119,7 +119,12 @@ def _same_or_less(
 
 def check_chart_data_access(db: Session, user: User, payload: ChartDataRequest) -> None:
     """For a Viewer: the request must be a saved chart of a dashboard they can see (403)."""
-    dashboard = _dashboard(db, user, payload.dashboard_id)
+    check_tile_query(db, _dashboard(db, user, payload.dashboard_id), payload)
+
+
+def check_tile_query(db: Session, dashboard: Dashboard, payload: ChartDataRequest) -> None:
+    """The request is a saved chart of this dashboard (or narrower) with its own filters:
+    Viewers and share links (Part 18)."""
     if payload.chart_id is None or payload.chart_id not in _chart_ids(dashboard):
         raise _deny(ONLY_DASHBOARDS)
     chart = db.get(Chart, payload.chart_id)
@@ -149,7 +154,17 @@ def check_values_access(
     parents: list[AppliedDashboardFilter],
 ) -> None:
     """For a Viewer: the choices of a values filter of a dashboard they can see."""
-    dashboard = _dashboard(db, user, dashboard_id)
+    check_filter_values(db, _dashboard(db, user, dashboard_id), dataset_id, column, parents)
+
+
+def check_filter_values(
+    db: Session,
+    dashboard: Dashboard,
+    dataset_id: int,
+    column: str,
+    parents: list[AppliedDashboardFilter],
+) -> None:
+    """The choices of one of this dashboard's values filters."""
     if not any(
         d.get("kind") == "values"
         and d.get("dataset_id") == dataset_id

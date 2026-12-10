@@ -1,3 +1,9 @@
+# ruff: noqa: E402  (the guard must run before anything of the app is imported)
+from tests import db_guard
+
+# Every database setting now names a test database, and connecting to a real one fails the run.
+db_guard.install()
+
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -22,15 +28,16 @@ from app.main import app
 from app.models import User
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-TEST_DB_NAME = "vita_test"
+TEST_DB_NAME = db_guard.TEST_METADATA_DB
+SAMPLEDB_SEED = Path(os.environ.get("VITA_SAMPLEDB_SEED", "/sampledb-init/01_sales.sql"))
 
 
 @pytest.fixture(scope="session")
 def test_engine() -> Iterator[Engine]:
     """A separate `vita_test` database next to the real one, migrated to head."""
-    base_url = make_url(settings.database_url)
+    base_url = make_url(settings.database_url)  # already vita_test (db_guard)
 
-    admin = create_engine(base_url, isolation_level="AUTOCOMMIT")
+    admin = create_engine(base_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
         exists = conn.scalar(
             text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": TEST_DB_NAME}
@@ -57,7 +64,7 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
     with test_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
+                "TRUNCATE app_settings, activity_log, dashboard_shares, projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
             )
         )
     return sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
@@ -67,10 +74,14 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
 def no_uploads_on_startup() -> Iterator[None]:
     """Startup doesn't create the Uploads database / connection in tests (every test starts
     with no connections); upload tests use the `uploads_db` fixture (tests/test_uploads.py)."""
-    original = settings.vita_uploads_on_startup
+    original = settings.vita_uploads_on_startup, settings.vita_uploads_db
     settings.vita_uploads_on_startup = False
+    # Every test, not only the upload tests, talks to the test Uploads database: deleting a
+    # project in any test drops that project's schema (Part 18), and project ids start at 1
+    # in tests too. Pointed at the real one, a test would drop real uploaded tables.
+    settings.vita_uploads_db = db_guard.TEST_UPLOADS_DB
     yield
-    settings.vita_uploads_on_startup = original
+    settings.vita_uploads_on_startup, settings.vita_uploads_db = original
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -145,3 +156,32 @@ def sampledb_payload() -> Callable[..., dict[str, Any]]:
         return payload
 
     return make
+
+
+@pytest.fixture(autouse=True, scope="session")
+def sample_test_db() -> None:
+    """The demo data for tests: `sampledb_test` on the sampledb server, built again from the
+    demo's own seed (sampledb/init) at the start of every run. Tests never use `sampledb`."""
+    import psycopg
+
+    conninfo = psycopg.conninfo.make_conninfo(
+        host="sampledb", port=5432, user=os.environ["SAMPLEDB_USER"],
+        password=os.environ["SAMPLEDB_PASSWORD"],
+    )  # fmt: skip
+    name = db_guard.TEST_SAMPLE_DB
+    with psycopg.connect(conninfo, dbname="postgres", autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        admin.execute(f'CREATE DATABASE "{name}"')
+    with psycopg.connect(conninfo, dbname=name, autocommit=True) as conn:
+        conn.execute(SAMPLEDB_SEED.read_text(encoding="utf-8"))
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """A test that reached a real database fails the run, even if the error was caught."""
+    if db_guard.violations:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    for message in db_guard.violations:
+        terminalreporter.write_line(f"DATABASE GUARD: {message}", red=True)

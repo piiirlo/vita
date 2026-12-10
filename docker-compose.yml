@@ -48,6 +48,8 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
+      # The demo data's seed: tests build their own copy from it (sampledb_test).
+      - ./sampledb/init:/sampledb-init:ro
     extra_hosts:
       # Lets the backend reach databases on the host machine (also on Linux).
       - "host.docker.internal:host-gateway"

@@ -38,7 +38,7 @@ export const runQuery = (connectionId: number, sql: string, limit?: number, sign
   cancellable(signal, (runId) =>
     request<QueryResult>("/api/query", {
       method: "POST",
-      body: json({ connection_id: connectionId, sql, limit: limit ?? null, ...(runId ? { run_id: runId } : {}) }),
+      body: json(inProject({ connection_id: connectionId, sql, limit: limit ?? null, ...(runId ? { run_id: runId } : {}) })),
       signal,
     }),
   );

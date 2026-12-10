@@ -76,7 +76,7 @@ def uploaded_table_dataset(db: Session, dataset_id: int) -> Dataset:
     if (
         dataset.connection_id != conn.id
         or dataset.kind != "table"
-        or dataset.schema != bootstrap.SCHEMA
+        or dataset.schema != bootstrap.project_schema(dataset.project_id)
     ):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -126,7 +126,7 @@ def _target(db: Session, upload: Upload) -> tuple[TargetDataset | None, Target |
     dataset = db.get(Dataset, upload.dataset_id)
     if dataset is None or dataset.table_name is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The dataset was deleted.")
-    columns = table_columns(dataset.table_name)
+    columns = table_columns(bootstrap.project_schema(dataset.project_id), dataset.table_name)
     if not columns:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f'The table "{dataset.table_name}" no longer exists.'
