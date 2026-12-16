@@ -11,6 +11,8 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+    // The scheduler (another container) opens /render pages as http://frontend:5173 (Part 19).
+    allowedHosts: ["frontend"],
     // File change events don't reliably cross Docker bind mounts on Windows/macOS.
     watch: { usePolling: true, interval: 300 },
     proxy: {

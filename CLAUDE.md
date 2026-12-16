@@ -52,9 +52,13 @@ One part at a time, in order:
 18. **Users, roles and sharing** — Round 1 *(done)*: Admin / normal users, fixed project roles
     (Viewer / Editor / Owner), Users page, Members panel, every rule enforced in the backend.
     Round 2 *(done)*: per-project upload schemas and roles, "Who can create projects", share a
-. **Scheduled reports and alerts** — Round 1 *(done)*: SMTP email (Mailpit in dev), the
+    dashboard by link (members / public), the activity log.
+19. **Scheduled reports and alerts** — Round 1 *(done)*: SMTP email (Mailpit in dev), the
     scheduler service, reports (dashboard / chart as CSV + link), alerts (a chart's number or
     SQL: above / below / change %, quiet until normal, cooldown), the Reports & alerts page.
+    Round 2 *(done)*: HTML emails in the Ignara look (values formatted like the charts, table
+    previews, chart images as CID attachments; PDF or CSV-only formats), headless Chromium in
+    the scheduler image, single-use render tokens, the email size cap, "Add email" for admins.
 
 **Out of scope for v1:** configurable permissions (roles are fixed), chart types beyond the 15
 of Part 11.
@@ -251,7 +255,8 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     CSV attachments (10 MB total) + a link (`VITA_PUBLIC_URL`). Alerts: big number / gauge charts
     (first numeric cell) or SQL via `run_query` (first cell); email once on trigger, quiet while
     triggered, optional back-to-normal email, `cooldown_minutes` after an email. "Send now"
-    (`POST /{id}/run`) runs in the request. Viewers list only schedules sent to them;
+    (`POST /{id}/run`, 202) only **queues** a run (`status` queued, `requested_by`): the
+    scheduler claims queued runs first (`claim_queued`, SKIP LOCKED). Viewers list only schedules sent to them;
     `/recipients?project_id=` (Editors) for the picker. Email: `mailer.py` (SMTP_* only from
     .env; `get_mailer()` / `set_mailer()`); `/api/settings/email` (status, never the password)
     and `/email/test` (admins). **Tests never send email**: conftest's autouse `mail` fixture
@@ -261,6 +266,35 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     `scheduleForm.ts`, `pages/ReportsPage.tsx` (`/reports`, lazy; viewers see it too), "Schedule
     report" on dashboards and charts, "Set alert" on big number / gauge charts, the email card
     and "Allow sending to outside emails" on the Users page.
+    Round 2 (emails): `email_html.py` (`Design` / `Section` → `render_html` (tables, inline
+    styles, the light theme's colors copied from tokens.css: keep them in step, Urbanist then
+    system fonts, no web fonts) + `render_text` (always sent too)); header (name, target, time in
+    the schedule's zone), footer ("Open in Vita", who set it up, how to stop). `numbers.py` ports
+    the chart number formats (numeral.js formats, `display.formats` specs, saved metric formats;
+    `ChartFormats`, `plural`). Report `options.format`: images (big number / gauge = the value,
+    table = first 10 rows + "+N more rows", other charts = a PNG, `InlineImage` → `cid:` related
+    parts) / pdf (the dashboard laid out) / csv (data only; `include_csv` = also attach CSV). A
+    chart that fails (query or image) is said in its place and in the run message; the rest is
+    sent (all failed = run failed). Past `VITA_EMAIL_MAX_MB` images / the PDF are dropped for
+    that run (said in the email and the run). Alerts: current value (chart format), condition,
+    previous value, time, the chart's image. **Rendering** (`render.py`, `browser.py`,
+    `api/render.py`): Playwright + Chromium headless shell only in the scheduler image
+    (`backend/Dockerfile` targets `web` / `scheduler`; `requirements-render.txt`; mypy ignores
+    `playwright.*`). Per run a `render_tokens` row (SHA-256 only, `TOKEN_TTL` 10 min, the run's
+    chart ids, owner, project; ended when the run ends); the browser opens the frontend's
+    `/render/:token` (`VITA_RENDER_URL`; Vite `allowedHosts: ["frontend"]`, prod nginx `web`),
+    and Playwright forwards the page's `/internal/render/*` calls to the backend
+    (`VITA_INTERNAL_API_URL`) adding `X-Vita-Render` (HMAC of VITA_SECRET_KEY). `/internal` is not
+    under `/api` (not proxied; no `require_user`, like share links): `POST /{token}/open` once
+    (410 used / expired / unknown, 403 owner lost Editor) → bundle + session key;
+    `/session/{key}/chart-data|time-extent|values` for the run's charts / datasets only, fresh
+    (cache_ttl 0). Light theme, reduced motion (no animation), 600×320 CSS px at 2x, per-chart
+    timeout `VITA_RENDER_CHART_TIMEOUT_SECONDS` (`data-render-state` ready / error). **Tests never
+    start Chromium**: conftest's autouse `renderer` (FakeRenderer: `.jobs`, `.fail`, `.error`,
+    `.image`). Frontend: `pages/RenderPage.tsx` (lazy, before the login gate; share mode with
+    `base` = the session, `openRender` opens a token once even under StrictMode), the dialog's
+    "What to send" and "Add email" (admins → `/users?edit=<id>`), Reports page follow-ups after
+    "Send now".
   - Projects (Part 14): `app/api/projects.py` (`/api/projects`: list with counts, create,
     rename, `DELETE ?confirm=<exact name>` deletes everything in it and drops its uploaded
     tables (after the commit) unless another project's dataset reads them;
@@ -627,7 +661,7 @@ This folder may contain the Apache Superset source code. It is **read-only refer
 - `sampledb/init/` — seed SQL for the demo database (`sales` schema: customers, products,
   orders, order_items, view order_totals; ~2 years of orders, deterministic).
 - `docker-compose.yml` — `db` (Vita metadata), `sampledb` (demo data), `backend`, `scheduler`
-  (reports and alerts), `mailpit` (dev mail catcher: SMTP 1025, inbox 8025), `frontend`.
+  (reports and alerts; its image adds headless Chromium), `mailpit` (dev mail catcher: SMTP 1025, inbox 8025), `frontend`.
   Every published port is bound to `127.0.0.1` only; keep it that way.
 - `docker-compose.prod.yml` — production (project name `vita-prod`, separate data): nginx
   (`frontend/Dockerfile.prod`, `frontend/nginx.conf`, proxies `/api`) on 127.0.0.1:8080,

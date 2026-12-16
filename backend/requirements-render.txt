@@ -1,0 +1,2 @@
+# Only in the scheduler image (Dockerfile target "scheduler"): chart images for emails.
+playwright>=1.49,<2

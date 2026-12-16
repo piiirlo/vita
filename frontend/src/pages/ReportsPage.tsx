@@ -1,5 +1,5 @@
 import { BellRing, History, Mail, Pause, Play, Send } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   deleteSchedule,
@@ -35,6 +35,8 @@ function targetLink(s: Schedule): string | null {
   return null;
 }
 
+const FOLLOW_UP_MS = [4_000, 10_000, 25_000];
+
 /** "Reports & alerts" (Part 19): every schedule of the project (Viewers: those sent to them),
  * pause / resume, edit, "Send now", delete and the run history. */
 export default function ReportsPage() {
@@ -50,6 +52,10 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
+  // "Send now" is queued for the scheduler: look again a few times while it sends.
+  const followUps = useRef<number[]>([]);
+  const historyId = useRef<number | null>(null);
+  useEffect(() => () => followUps.current.forEach((t) => window.clearTimeout(t)), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,11 +88,18 @@ export default function ReportsPage() {
   async function sendNow(s: Schedule) {
     setBusy(s.id);
     try {
-      const run = await runSchedule(s.id);
-      if (run.status === "failed") toast.error(run.message ?? "It failed");
-      else toast.success(run.message ?? RUN_LABELS[run.status]);
+      await runSchedule(s.id);
+      toast.success(s.kind === "alert" ? "Checking now: the result shows in its history." : "Queued: it goes out within a few seconds.");
       reload();
       if (history?.id === s.id) void openHistory(s.id);
+      for (const delay of FOLLOW_UP_MS) {
+        followUps.current.push(
+          window.setTimeout(() => {
+            reload();
+            if (historyId.current === s.id) void openHistory(s.id);
+          }, delay),
+        );
+      }
     } catch (err) {
       toast.error(errorText(err));
     } finally {
@@ -94,8 +107,14 @@ export default function ReportsPage() {
     }
   }
 
+  function closeHistory() {
+    historyId.current = null;
+    setHistory(null);
+  }
+
   async function openHistory(id: number) {
-    setHistory({ id, runs: null });
+    historyId.current = id;
+    setHistory((h) => (h?.id === id ? h : { id, runs: null }));
     try {
       const runs = await listScheduleRuns(id);
       setHistory((h) => (h?.id === id ? { id, runs } : h));
@@ -198,7 +217,7 @@ export default function ReportsPage() {
                         size="sm"
                         variant="ghost"
                         aria-expanded={history?.id === s.id}
-                        onClick={() => (history?.id === s.id ? setHistory(null) : void openHistory(s.id))}
+                        onClick={() => (history?.id === s.id ? closeHistory() : void openHistory(s.id))}
                       >
                         <History size={15} aria-hidden /> History
                       </Button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formProblem, newSchedule, parseEmails, toPayload } from "./scheduleForm.ts";
+import { REPORT_FORMATS, RUN_LABELS, formProblem, newSchedule, parseEmails, toPayload } from "./scheduleForm.ts";
 
 const dashboard = { type: "dashboard", id: 4, name: "Sales", projectId: 2 } as const;
 
@@ -42,5 +42,13 @@ describe("schedule form", () => {
     const weekly = toPayload({ ...s, weekdays: [5, 1, 5] });
     expect(weekly.weekdays).toEqual([1, 5]);
     expect(toPayload({ ...s, frequency: "monthly", day_of_month: 31 }).day_of_month).toBe(31);
+  });
+
+  it("sends images in the email by default; PDF and data only are the other choices", () => {
+    const s = newSchedule("report", dashboard, 7);
+    expect([s.format, s.include_csv]).toEqual(["images", true]);
+    expect(REPORT_FORMATS.map((f) => f.label)).toEqual(["Images in the email", "PDF of the dashboard", "Data only (CSV)"]);
+    expect(toPayload({ ...s, format: "pdf" }).format).toBe("pdf");
+    expect(RUN_LABELS.queued).toBe("Queued");
   });
 });

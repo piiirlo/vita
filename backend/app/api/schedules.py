@@ -3,7 +3,8 @@
 Editors and Owners of a project create, edit, pause / resume, delete and "Send now" its
 schedules. A Viewer sees only the schedules sent to them (read-only). A schedule runs as
 the last person who saved or resumed it (`owner_id`); the scheduler service does the
-timed runs (app/scheduler.py), "Send now" runs here, in the request.
+timed runs (app/scheduler.py) and "Send now" too: the request only queues it (the web
+workers have no browser for chart images, and never send).
 """
 
 from datetime import UTC, datetime
@@ -11,7 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session
 
 from app.activity import record
 from app.api.auth import CurrentUser
@@ -23,12 +24,7 @@ from app.models import Chart, Connection, Dashboard, ProjectMember, Schedule, Sc
 from app.permissions import RANK, project_ids, require_role, role_in
 from app.query import QueryError
 from app.query.validate import prepare_sql
-from app.schedules.runner import (
-    execute,
-    start_manual_run,
-    timing_of,
-    user_email,
-)
+from app.schedules.runner import queue_manual_run, timing_of, user_email
 from app.schedules.timing import describe, next_run
 from app.schemas.schedules import RecipientOut, RunOut, ScheduleIn, ScheduleOut
 from app.settings_store import get_setting
@@ -123,6 +119,7 @@ def _out(db: Session, schedule: Schedule, user: User) -> ScheduleOut:
         timezone=schedule.timezone,
         schedule_text=describe(timing_of(schedule)),
         include_csv=bool(options.get("include_csv", True)),
+        format=options.get("format", "images"),
         condition=options.get("condition", "above"),
         threshold=float(options.get("threshold", 0)),
         notify_back_to_normal=bool(options.get("notify_back_to_normal", False)),
@@ -276,7 +273,7 @@ def _apply(db: Session, schedule: Schedule, payload: ScheduleIn, user: User) -> 
     schedule.day_of_month = payload.day_of_month if payload.frequency == "monthly" else None
     schedule.timezone = payload.timezone
     if payload.kind == "report":
-        schedule.options = {"include_csv": payload.include_csv}
+        schedule.options = {"include_csv": payload.include_csv, "format": payload.format}
     else:
         schedule.options = {
             "condition": payload.condition,
@@ -351,16 +348,12 @@ def resume_schedule(schedule_id: int, db: DbSession, user: CurrentUser) -> Sched
     return _out(db, schedule, user)
 
 
-@router.post("/{schedule_id}/run", response_model=RunOut)
+@router.post("/{schedule_id}/run", response_model=RunOut, status_code=status.HTTP_202_ACCEPTED)
 def send_now(schedule_id: int, db: DbSession, user: CurrentUser) -> RunOut:
-    """Run it now ("Send now"; for an alert, "Check now": it emails only if it triggers).
-    Its timing is unchanged. The result is in the run history too."""
+    """Run it now ("Send now"; for an alert, "Check now": it emails only if it triggers):
+    queued for the scheduler, which picks it up within seconds. Its timing is unchanged. The
+    result is in the run history."""
     schedule = _get_or_404(db, schedule_id, user, edit=True)
     if schedule.stopped_reason:
         raise HTTPException(status.HTTP_409_CONFLICT, f"It is stopped: {schedule.stopped_reason}")
-    actor_id = user.id
-    run_id = start_manual_run(db, schedule, datetime.now(UTC))
-    factory = sessionmaker(bind=db.get_bind(), autoflush=False, expire_on_commit=False)
-    db.close()  # the run opens its own sessions; don't hold this one meanwhile
-    run = execute(factory, schedule.id, run_id, actor_id=actor_id)
-    return _run_out(run)
+    return _run_out(queue_manual_run(db, schedule, datetime.now(UTC), user.id))

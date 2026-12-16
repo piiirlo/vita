@@ -24,5 +24,6 @@ plugins = ["pydantic.mypy"]
 exclude = ["^alembic/versions/"]
 
 [[tool.mypy.overrides]]
-module = ["pymysql.*", "openpyxl.*"]
+# playwright: only in the scheduler image (Part 19), not where mypy runs.
+module = ["pymysql.*", "openpyxl.*", "playwright.*"]
 ignore_missing_imports = true

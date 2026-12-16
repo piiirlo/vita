@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -28,10 +29,29 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.activity import record
 from app.config import settings
-from app.models import Chart, Connection, Dashboard, Project, Schedule, ScheduleRun, User
+from app.models import (
+    Chart,
+    Connection,
+    Dashboard,
+    Dataset,
+    Project,
+    Schedule,
+    ScheduleRun,
+    User,
+)
 from app.permissions import RANK, role_in
 from app.query import DEFAULT_TIMEOUT_SECONDS, QueryError, run_query
-from app.schedules.mailer import Attachment, Email, Mailer, MailError, get_mailer
+from app.schedules.email_html import Design, Section, render_html, render_text
+from app.schedules.mailer import Attachment, Email, InlineImage, Mailer, MailError, get_mailer
+from app.schedules.numbers import ChartFormats, plural
+from app.schedules.render import (
+    Mode,
+    RenderJob,
+    RenderResult,
+    create_token,
+    end_token,
+    get_renderer,
+)
 from app.schedules.timing import TimingSpec, next_run
 from app.schemas.charts import AppliedDashboardFilter, ChartDataRequest, ChartQuery
 from app.schemas.dashboards import DashboardFilterDef
@@ -39,8 +59,10 @@ from app.settings_store import get_setting
 
 log = logging.getLogger(__name__)
 
-# A CSV bigger than this isn't attached (the email says so and keeps the link).
-MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+# Charts shown as a value in the email (formatted like the chart), and table charts as a
+# preview of their first rows. Every other chart is an image.
+VALUE_VIZ = ("big_number", "gauge")
+TABLE_ROWS = 10
 # A run still "running" after this long was cut off (the scheduler stopped mid-run).
 STALE_RUN = timedelta(hours=1)
 
@@ -85,26 +107,58 @@ def claim_next(db: Session, now: datetime) -> tuple[int, int] | None:
     return schedule.id, run.id
 
 
-def start_manual_run(db: Session, schedule: Schedule, now: datetime) -> int:
-    """A "Send now" run (the schedule's own timing is left alone)."""
-    run = ScheduleRun(schedule_id=schedule.id, trigger="manual", started_at=now)
+def queue_manual_run(db: Session, schedule: Schedule, now: datetime, user_id: int) -> ScheduleRun:
+    """A "Send now" run, queued for the scheduler (the web workers never send: they have no
+    browser for chart images). The schedule's own timing is left alone."""
+    run = ScheduleRun(
+        schedule_id=schedule.id,
+        trigger="manual",
+        status="queued",
+        started_at=now,
+        requested_by=user_id,
+    )
     db.add(run)
     db.commit()
-    return run.id
+    db.refresh(run)
+    return run
+
+
+def claim_queued(db: Session, now: datetime) -> tuple[int, int, int | None] | None:
+    """Claim one queued "Send now" run: (schedule id, run id, who asked), committed."""
+    run = db.scalar(
+        select(ScheduleRun)
+        .where(ScheduleRun.status == "queued")
+        .order_by(ScheduleRun.id)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if run is None:
+        db.rollback()
+        return None
+    run.status = "running"
+    run.started_at = now
+    db.commit()
+    return run.schedule_id, run.id, run.requested_by
 
 
 def fail_stale_runs(db: Session, now: datetime) -> int:
-    """Runs left "running" by a scheduler that stopped mid-run become failed."""
+    """Runs left "running" by a scheduler that stopped mid-run, and "Send now" runs no
+    scheduler picked up, become failed."""
     stale = list(
         db.scalars(
             select(ScheduleRun).where(
-                ScheduleRun.status == "running", ScheduleRun.started_at < now - STALE_RUN
+                ScheduleRun.status.in_(("running", "queued")),
+                ScheduleRun.started_at < now - STALE_RUN,
             )
         )
     )
     for run in stale:
+        run.message = (
+            "The scheduler stopped during this run."
+            if run.status == "running"
+            else "No scheduler picked it up (is the scheduler service running?)."
+        )
         run.status = "failed"
-        run.message = "The scheduler stopped during this run."
         run.finished_at = now
     db.commit()
     return len(stale)
@@ -115,9 +169,17 @@ def tick(
     now: Callable[[], datetime] | None = None,
     mailer: Mailer | None = None,
 ) -> int:
-    """Run every schedule that is due now; returns how many ran (this scheduler's share)."""
+    """Run the queued "Send now" runs, then every schedule that is due now; returns how many
+    ran (this scheduler's share)."""
     clock = now or (lambda: datetime.now(UTC))
     count = 0
+    while True:
+        with session_factory() as db:
+            queued = claim_queued(db, clock())
+        if queued is None:
+            break
+        execute(session_factory, queued[0], queued[1], mailer, clock(), actor_id=queued[2])
+        count += 1
     while True:
         with session_factory() as db:
             claimed = claim_next(db, clock())
@@ -165,7 +227,7 @@ def execute(
         if schedule is None:  # deleted meanwhile (the run row went with it)
             return run
         try:
-            outcome = _run(session_factory, db, schedule, mailer, now)
+            outcome = _run(session_factory, db, schedule, mailer, now, run_id)
         except Stop as exc:
             schedule.stopped_reason = str(exc)[:500]
             outcome = Outcome("failed", f"Stopped: {exc}")
@@ -254,13 +316,25 @@ def _run(
     schedule: Schedule,
     mailer: Mailer,
     now: datetime,
+    run_id: int,
 ) -> Outcome:
     problem = owner_problem(db, schedule)
     if problem:
         raise Stop(problem)
+    context = RunContext(session_factory, db, schedule, mailer, now, run_id)
     if schedule.kind == "report":
-        return _report(session_factory, db, schedule, mailer)
-    return _alert(session_factory, db, schedule, mailer, now)
+        return _report(context)
+    return _alert(context)
+
+
+@dataclass
+class RunContext:
+    session_factory: SessionFactory
+    db: Session
+    schedule: Schedule
+    mailer: Mailer
+    now: datetime
+    run_id: int
 
 
 def _send(db: Session, schedule: Schedule, mailer: Mailer, email: Email) -> int:
@@ -276,14 +350,17 @@ def _send(db: Session, schedule: Schedule, mailer: Mailer, email: Email) -> int:
     return len(to)
 
 
-def _sent_message(count: int, db: Session, schedule: Schedule, prefix: str = "") -> str:
+def _sent_message(
+    count: int, db: Session, schedule: Schedule, prefix: str = "", problems: list[str] | None = None
+) -> str:
     _, skipped = recipient_addresses(db, schedule)
-    people = "1 person" if count == 1 else f"{count} people"
-    text = f"{prefix}Sent to {people}."
+    text = f"{prefix}Sent to {plural(count, 'person', 'people')}."
+    if problems:
+        text += " " + " ".join(problems)
     return text + (f" Left out: {', '.join(skipped)}." if skipped else "")
 
 
-# ---------- reports ----------
+# ---------- the email around the content ----------
 
 
 def link_for(schedule: Schedule) -> str:
@@ -294,6 +371,52 @@ def link_for(schedule: Schedule) -> str:
     if schedule.chart_id:
         return f"{project}/charts/{schedule.chart_id}"
     return f"{project}/reports"
+
+
+def manage_link(schedule: Schedule) -> str:
+    return f"{settings.vita_public_url.rstrip('/')}/projects/{schedule.project_id}/reports"
+
+
+def local_time(schedule: Schedule, now: datetime) -> str:
+    """ "Wednesday 16 December 2026, 08:00 (Africa/Casablanca)": the schedule's own zone."""
+    try:
+        zone = ZoneInfo(schedule.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    at = now.astimezone(zone)
+    return f"{at:%A} {at.day} {at:%B %Y, %H:%M} ({schedule.timezone})"
+
+
+def owner_name(db: Session, schedule: Schedule) -> str:
+    owner = db.get(User, schedule.owner_id) if schedule.owner_id else None
+    return (owner.name or owner.username) if owner else "someone"
+
+
+def _design(ctx: RunContext, eyebrow: str, target: str, link_label: str) -> Design:
+    return Design(
+        eyebrow=eyebrow,
+        title=ctx.schedule.name,
+        subtitle=f"{target} · {local_time(ctx.schedule, ctx.now)}",
+        link=link_for(ctx.schedule),
+        link_label=link_label,
+        owner=owner_name(ctx.db, ctx.schedule),
+        manage_link=manage_link(ctx.schedule),
+    )
+
+
+def _email(subject: str, design: Design, attachments: list[Attachment],
+           images: list[InlineImage]) -> Email:  # fmt: skip
+    return Email(
+        to=[],
+        subject=subject,
+        text=render_text(design),
+        html=render_html(design),
+        attachments=attachments,
+        images=images,
+    )
+
+
+# ---------- charts ----------
 
 
 def report_query(viz_type: str, params: dict[str, Any]) -> ChartQuery:
@@ -372,6 +495,12 @@ def chart_result(
     }
 
 
+def chart_title(chart: Chart) -> str:
+    """The chart's own title (Customize) wins over its name, as on dashboards."""
+    title = str(((chart.params or {}).get("display") or {}).get("title") or "").strip()
+    return title or chart.name
+
+
 def to_csv(columns: list[str], rows: list[list[Any]]) -> bytes:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -382,71 +511,177 @@ def to_csv(columns: list[str], rows: list[list[Any]]) -> bytes:
     return ("﻿" + buffer.getvalue()).encode("utf-8")  # BOM: Excel reads UTF-8 right
 
 
-def safe_filename(name: str) -> str:
+def safe_filename(name: str, extension: str = ".csv") -> str:
     cleaned = re.sub(r"[^A-Za-z0-9 _.-]+", "", name).strip() or "data"
-    return cleaned[:80] + ".csv"
+    return cleaned[:80] + extension
 
 
-def _report(
-    session_factory: SessionFactory, db: Session, schedule: Schedule, mailer: Mailer
-) -> Outcome:
-    dashboard: Dashboard | None = None
-    charts: list[Chart] = []
+def table_section(title: str, result: dict[str, Any], formats: ChartFormats) -> Section:
+    """A table chart in the email: the first rows, then "+N more rows"."""
+    keep = [i for i, name in enumerate(result["columns"]) if not name.startswith("__")]
+    names = [result["columns"][i] for i in keep]
+    rows = result["rows"]
+    shown = [
+        [formats.cell(names[n], row[i]) for n, i in enumerate(keep)] for row in rows[:TABLE_ROWS]
+    ]
+    more = len(rows) - len(shown)
+    more_text = None
+    if more > 0:
+        more_text = f"+{plural(more, 'more row')}" + (" (and more past the row limit)"
+                                                       if result["truncated"] else "")  # fmt: skip
+    elif not rows:
+        more_text = "No rows."
+    return Section(title, "table", columns=[formats.label(n) for n in names], rows=shown,
+                   more=more_text)  # fmt: skip
+
+
+def _cid(chart_id: int) -> str:
+    return f"chart-{chart_id}@vita"
+
+
+def render_charts(ctx: RunContext, mode: Mode, chart_ids: list[int]) -> RenderResult:
+    """Draw charts in the scheduler's browser with a token for this run only (ended after)."""
+    with ctx.session_factory() as tdb:
+        token = create_token(
+            tdb,
+            run_id=ctx.run_id,
+            project_id=ctx.schedule.project_id,
+            user_id=ctx.schedule.owner_id,
+            mode=mode,
+            chart_ids=chart_ids,
+            dashboard_id=ctx.schedule.dashboard_id,
+            now=datetime.now(UTC),
+        )
+        tdb.commit()
+    try:
+        return get_renderer().render(RenderJob(token=token, mode=mode, chart_ids=chart_ids))
+    except Exception as exc:  # a broken renderer never fails the email
+        log.exception("Rendering failed")
+        return RenderResult(error=str(exc) or type(exc).__name__)
+    finally:
+        with ctx.session_factory() as tdb:
+            end_token(tdb, token, datetime.now(UTC))
+
+
+# ---------- reports ----------
+
+
+def _report_target(db: Session, schedule: Schedule) -> tuple[Dashboard | None, list[Chart], str]:
     if schedule.dashboard_id:
         dashboard = db.get(Dashboard, schedule.dashboard_id)
         if dashboard is None:
             raise Stop("The dashboard was deleted.")
         ids = [int(t["chart_id"]) for t in dashboard.layout or [] if t.get("type") == "chart"]
         by_id = {c.id: c for c in db.scalars(select(Chart).where(Chart.id.in_(ids)))}
-        charts = [by_id[i] for i in dict.fromkeys(ids) if i in by_id]
-        title = dashboard.name
-    else:
-        chart = db.get(Chart, schedule.chart_id) if schedule.chart_id else None
-        if chart is None:
-            raise Stop("The chart was deleted.")
-        charts = [chart]
-        title = chart.name
+        return dashboard, [by_id[i] for i in dict.fromkeys(ids) if i in by_id], dashboard.name
+    chart = db.get(Chart, schedule.chart_id) if schedule.chart_id else None
+    if chart is None:
+        raise Stop("The chart was deleted.")
+    return None, [chart], chart.name
 
-    include_csv = bool((schedule.options or {}).get("include_csv", True))
+
+def _report(ctx: RunContext) -> Outcome:
+    db, schedule = ctx.db, ctx.schedule
+    dashboard, charts, target = _report_target(db, schedule)
+    options = schedule.options or {}
+    fmt = options.get("format", "images")
+    include_csv = fmt == "csv" or bool(options.get("include_csv", True))
+    budget = settings.vita_email_max_mb * 1024 * 1024
+    design = _design(ctx, "Report", target, "Open in Vita")
     attachments: list[Attachment] = []
-    lines: list[str] = []
-    total = 0
+    problems: list[str] = []
+    csv_bytes = 0
+    to_draw: list[int] = []
+    sections: dict[int, Section] = {}
+
     for chart in charts:
-        result = chart_result(session_factory, chart, dashboard)
+        title = chart_title(chart)
+        try:
+            result = chart_result(ctx.session_factory, chart, dashboard)
+        except Failed as exc:
+            problems.append(str(exc))
+            reason = str(exc).split(": ", 1)[-1]
+            sections[chart.id] = Section(title, "note", note=f"Couldn't load it: {reason}",
+                                         error=True)  # fmt: skip
+            continue
         rows = len(result["rows"])
-        more = " (cut at the chart's row limit)" if result["truncated"] else ""
-        lines.append(f"- {chart.name}: {rows} rows{more}")
+        count = plural(rows, "row") + (" (cut at the chart's row limit)" if result["truncated"]
+                                       else "")  # fmt: skip
         if include_csv:
             content = to_csv(result["columns"], result["rows"])
-            total += len(content)
-            if total > MAX_ATTACHMENT_BYTES:
-                lines[-1] += " (too big to attach: open the link)"
+            if csv_bytes + len(content) > budget:
+                count += (
+                    f" · too big to attach (over {settings.vita_email_max_mb} MB): open the link"
+                )
             else:
+                csv_bytes += len(content)
                 attachments.append(Attachment(safe_filename(chart.name), content))
-    link = link_for(schedule)
-    intro = f'Your scheduled report "{schedule.name}" ({title}).'
-    body = "\n".join([intro, "", *lines, "", f"Open it in Vita: {link}"])
+        formats = ChartFormats(chart.params or {}, db.get(Dataset, chart.dataset_id))
+        if fmt != "images":
+            sections[chart.id] = Section(title, "note", note=count)
+        elif chart.viz_type in VALUE_VIZ:
+            value, _ = formats.headline(result["columns"], (result["rows"] or [None])[0])
+            sections[chart.id] = Section(title, "value", value=value)
+        elif chart.viz_type == "table":
+            sections[chart.id] = table_section(title, result, formats)
+        else:
+            sections[chart.id] = Section(title, "image", cid=_cid(chart.id))
+            to_draw.append(chart.id)
+
+    if charts and len(problems) == len(charts):
+        raise Failed(" ".join(problems))  # nothing worth sending
+    if problems:
+        design.notes.append(f"{plural(len(problems), 'chart')} couldn't be loaded (below).")
+
+    images: list[InlineImage] = []
+    if to_draw:
+        drawn = render_charts(ctx, "images", to_draw)
+        for chart_id in to_draw:
+            section = sections[chart_id]
+            png = drawn.images.get(chart_id)
+            if png:
+                images.append(InlineImage(_cid(chart_id), png, f"chart-{chart_id}.png"))
+                continue
+            reason = drawn.error or drawn.failed.get(chart_id) or "couldn't be drawn"
+            section.kind, section.cid = "note", None
+            section.note, section.error = f"The image couldn't be made: {reason}.", True
+            problems.append(f'"{section.title}": no image ({reason}).')
+    pdf: Attachment | None = None
+    if fmt == "pdf" and charts:
+        drawn = render_charts(ctx, "pdf", [c.id for c in charts])
+        if drawn.pdf:
+            pdf = Attachment(safe_filename(target, ".pdf"), drawn.pdf, "application/pdf")
+            design.intro = "The dashboard is attached as a PDF."
+        else:
+            reason = drawn.error or "it couldn't be made"
+            design.notes.append(f"The PDF is missing: {reason}. Open the link to see it.")
+            problems.append(f"No PDF ({reason}).")
+    if fmt == "csv":
+        design.intro = "The data is attached as CSV files." if attachments else None
+
+    extra = sum(len(i.content) for i in images) + (len(pdf.content) if pdf else 0)
+    if extra and (csv_bytes + extra) * 4 // 3 > budget:
+        dropped = "Images were" if images else "The PDF was"
+        design.notes.append(
+            f"{dropped} left out: the email would have been over "
+            f"{settings.vita_email_max_mb} MB. The values and the link are here."
+        )
+        for chart_id in to_draw:
+            section = sections[chart_id]
+            if section.kind == "image":
+                section.kind, section.cid = "note", None
+                section.note = "Image left out (the email was too big): open the link."
+        problems.append(f"Images left out (over {settings.vita_email_max_mb} MB).")
+        images, pdf = [], None
+    if pdf:
+        attachments.append(pdf)
+
     if not charts:
-        body = "\n".join([intro, "", "This dashboard has no charts yet.", "", f"Open: {link}"])
-    html = (
-        f"<p>{_esc(intro)}</p><ul>"
-        + "".join(f"<li>{_esc(line[2:])}</li>" for line in lines)
-        + f'</ul><p><a href="{_esc(link)}">Open it in Vita</a></p>'
-    )
-    count = _send(
-        db,
-        schedule,
-        mailer,
-        Email(to=[], subject=f"Vita report: {schedule.name}", text=body, html=html,
-              attachments=attachments),
-    )  # fmt: skip
-    return Outcome("sent", _sent_message(count, db, schedule), recipients=count)
-
-
-def _esc(text: str) -> str:
-    return (
-        text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
-    )
+        design.intro = "This dashboard has no charts yet."
+    design.sections = [sections[c.id] for c in charts if c.id in sections]
+    email = _email(f"Vita report: {schedule.name}", design, attachments, images)
+    sent = _send(db, schedule, ctx.mailer, email)
+    return Outcome("sent", _sent_message(sent, db, schedule, problems=problems), recipients=sent)
 
 
 # ---------- alerts ----------
@@ -511,14 +746,13 @@ def condition_met(options: dict[str, Any], value: float | None, previous: float 
     return abs(value - previous) / abs(previous) * 100 > threshold
 
 
-def condition_text(options: dict[str, Any]) -> str:
-    threshold = _fmt(float(options.get("threshold", 0)))
+def condition_text(options: dict[str, Any], shown: Callable[[float], str] | None = None) -> str:
+    raw = float(options.get("threshold", 0))
     condition = options.get("condition", "above")
-    if condition == "above":
-        return f"above {threshold}"
-    if condition == "below":
-        return f"below {threshold}"
-    return f"changes by more than {threshold}%"
+    if condition == "change":
+        return f"changes by more than {_fmt(raw)}%"
+    threshold = shown(raw) if shown else _fmt(raw)
+    return f"{condition} {threshold}"
 
 
 def _fmt(value: float | None) -> str:
@@ -527,22 +761,70 @@ def _fmt(value: float | None) -> str:
     return f"{value:,.0f}" if value == int(value) else f"{value:,.4g}"
 
 
-def _alert(
-    session_factory: SessionFactory,
-    db: Session,
-    schedule: Schedule,
-    mailer: Mailer,
-    now: datetime,
-) -> Outcome:
+def _alert_formatter(db: Session, schedule: Schedule) -> tuple[Callable[[float | None], str], str]:
+    """How the alert's numbers are shown (the chart's format for a chart alert), and what it
+    watches (the chart's or the connection's name)."""
+    chart = db.get(Chart, schedule.chart_id) if schedule.chart_id else None
+    if chart is None:
+        conn = db.get(Connection, schedule.connection_id) if schedule.connection_id else None
+        return _fmt, f"SQL on {conn.name}" if conn else "SQL"
+    formats = ChartFormats(chart.params or {}, db.get(Dataset, chart.dataset_id))
+    names = formats.metric_names()
+
+    def shown(value: float | None) -> str:
+        if value is None:
+            return "no value"
+        return formats.format_metric(names[0], value) if names else _fmt(value)
+
+    return shown, chart_title(chart)
+
+
+def _alert_email(ctx: RunContext, value: float | None, previous: float | None, back: bool,
+                 shown: Callable[[float | None], str], target: str) -> Email:  # fmt: skip
+    options = ctx.schedule.options or {}
+    when = condition_text(options, shown)
+    design = _design(ctx, "Alert", target, "Open in Vita")
+    design.status, design.status_good = ("Back to normal", True) if back else ("Triggered", False)
+    design.intro = (
+        f"“{ctx.schedule.name}” is back to normal: it's no longer {when}."
+        if back
+        else f"“{ctx.schedule.name}” is {when}."
+    )
+    design.facts = [
+        ("Current value", shown(value)),
+        ("Condition", f"Email when it's {when}"),
+        ("Previous value", shown(previous) if previous is not None else "none yet"),
+        ("Checked", local_time(ctx.schedule, ctx.now)),
+    ]
+    images: list[InlineImage] = []
+    if ctx.schedule.chart_id:
+        chart_id = ctx.schedule.chart_id
+        drawn = render_charts(ctx, "images", [chart_id])
+        png = drawn.images.get(chart_id)
+        if png:
+            images.append(InlineImage(_cid(chart_id), png, f"chart-{chart_id}.png"))
+            design.sections = [Section(target, "image", cid=_cid(chart_id))]
+        else:
+            reason = drawn.error or drawn.failed.get(chart_id) or "couldn't be drawn"
+            design.notes.append(f"The chart image couldn't be made: {reason}.")
+    if sum(len(i.content) for i in images) * 4 // 3 > settings.vita_email_max_mb * 1024 * 1024:
+        design.sections, images = [], []
+        design.notes.append("The chart image was left out: it was too big for an email.")
+    subject = f"Vita alert: {ctx.schedule.name}" + (" is back to normal" if back else "")
+    return _email(subject, design, [], images)
+
+
+def _alert(ctx: RunContext) -> Outcome:
+    db, schedule, now = ctx.db, ctx.schedule, ctx.now
     options = schedule.options or {}
     previous = schedule.last_value
-    value = alert_value(session_factory, db, schedule)
+    value = alert_value(ctx.session_factory, db, schedule)
     met = condition_met(options, value, previous)
     if value is not None:
         schedule.last_value = value
-    shown = _fmt(value)
-    when = condition_text(options)
-    link = link_for(schedule)
+    format_value, target = _alert_formatter(db, schedule)
+    shown = format_value(value)
+    when = condition_text(options, format_value)
 
     if met and schedule.alert_state != "triggered":
         cooldown = timedelta(minutes=int(options.get("cooldown_minutes", 60)))
@@ -552,9 +834,8 @@ def _alert(
             return Outcome(
                 "checked", f"{shown}: {when}, but quiet until {until} (cooldown).", value
             )
-        subject = f"Vita alert: {schedule.name}"
-        text = f'"{schedule.name}" is {when}: the value is {shown}.\n\nOpen Vita: {link}'
-        count = _send(db, schedule, mailer, Email(to=[], subject=subject, text=text))
+        email = _alert_email(ctx, value, previous, False, format_value, target)
+        count = _send(db, schedule, ctx.mailer, email)
         schedule.alert_state = "triggered"
         schedule.last_notified_at = now
         message = _sent_message(count, db, schedule, f"Triggered ({shown}). ")
@@ -566,11 +847,8 @@ def _alert(
     if schedule.alert_state == "triggered":
         schedule.alert_state = "normal"
         if options.get("notify_back_to_normal"):
-            subject = f"Vita alert: {schedule.name} is back to normal"
-            text = (
-                f'"{schedule.name}" is back to normal: the value is {shown}.\n\nOpen Vita: {link}'
-            )
-            count = _send(db, schedule, mailer, Email(to=[], subject=subject, text=text))
+            email = _alert_email(ctx, value, previous, True, format_value, target)
+            count = _send(db, schedule, ctx.mailer, email)
             message = _sent_message(count, db, schedule, f"Back to normal ({shown}). ")
             return Outcome("sent", message, value, count)
         return Outcome("checked", f"{shown}: back to normal (no email asked for).", value)

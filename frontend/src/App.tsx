@@ -38,6 +38,7 @@ const DashboardPage = lazy(() => import("./pages/DashboardPage.tsx"));
 const DatasetEditPage = lazy(() => import("./pages/DatasetEditPage.tsx"));
 const UploadPage = lazy(() => import("./pages/UploadPage.tsx"));
 const ReportsPage = lazy(() => import("./pages/ReportsPage.tsx"));
+const RenderPage = lazy(() => import("./pages/RenderPage.tsx"));
 const SetupPage = lazy(() => import("./pages/SetupPage.tsx"));
 
 const lazyPage = (page: ReactNode, what: string) => (
@@ -50,6 +51,16 @@ export default function App() {
   const location = useLocation();
 
   // Share links (Part 18) open without the shell; public ones without a login.
+  // The scheduler's chart pictures (Part 19): its headless browser only, no shell, no login.
+  if (location.pathname.startsWith("/render/")) {
+    return (
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/render/:token" element={<RenderPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
   if (location.pathname.startsWith("/s/")) {
     return (
       <>

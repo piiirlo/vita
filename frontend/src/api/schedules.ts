@@ -1,17 +1,25 @@
 /** Part 19: scheduled reports and alerts (types mirror backend/app/schemas/schedules.py). */
 
-import { json, request, withProject } from "./http.ts";
+import type { SavedChart } from "./charts.ts";
+import type { Dashboard } from "./dashboards.ts";
+import type { Dataset } from "./datasets.ts";
+import { json, request, setSharedItems, withProject } from "./http.ts";
 
 export type ScheduleKind = "report" | "alert";
 export type Frequency = "every" | "daily" | "weekly" | "monthly";
 export type AlertCondition = "above" | "below" | "change";
+
+/** A report's email: values, table previews and chart images; the dashboard as a PDF; or
+ * the data only (CSV files). */
+export type ReportFormat = "images" | "pdf" | "csv";
 
 export type Recipient = { id: number; name: string; email: string | null };
 
 export type ScheduleRun = {
   id: number;
   trigger: "schedule" | "manual";
-  status: "running" | "sent" | "failed" | "checked";
+  /** queued: "Send now", waiting for the scheduler (it sends within seconds). */
+  status: "queued" | "running" | "sent" | "failed" | "checked";
   message: string | null;
   value: number | null;
   recipients: number;
@@ -37,6 +45,7 @@ export type ScheduleInput = {
   day_of_month: number | null;
   timezone: string;
   include_csv: boolean;
+  format: ReportFormat;
   condition: AlertCondition;
   threshold: number;
   notify_back_to_normal: boolean;
@@ -85,6 +94,7 @@ export const pauseSchedule = (id: number) => request<Schedule>(`/api/schedules/$
 export const resumeSchedule = (id: number) => request<Schedule>(`/api/schedules/${id}/resume`, { method: "POST" });
 
 /** "Send now" (an alert: "Check now", it emails only if it triggers). */
+/** Queues a run ("Send now" / "Check now"): the scheduler picks it up within seconds. */
 export const runSchedule = (id: number) => request<ScheduleRun>(`/api/schedules/${id}/run`, { method: "POST" });
 
 export const listScheduleRuns = (id: number) => request<ScheduleRun[]>(`/api/schedules/${id}/runs`);
@@ -105,3 +115,37 @@ export const getEmailStatus = () => request<EmailStatus>("/api/settings/email");
 
 export const sendTestEmail = (to: string | null) =>
   request<{ to: string }>("/api/settings/email/test", { method: "POST", body: json({ to }) });
+
+// ---------- the scheduler's chart pictures (Part 19 round 2) ----------
+
+export type RenderBundle = {
+  key: string;
+  mode: "images" | "pdf";
+  chart_ids: number[];
+  charts: SavedChart[];
+  datasets: Dataset[];
+  dashboard: Dashboard | null;
+};
+
+const renderOpens = new Map<string, Promise<RenderBundle>>();
+
+/** Opens a render token (once; only the scheduler's headless browser can: its calls to
+ * /internal/render get the internal key on the way). From then on the API serves that run's
+ * charts and data through the session (share mode with another base; `closeShared` ends it). */
+export async function openRender(token: string): Promise<RenderBundle> {
+  // The token opens once: a second call (React's dev double effects) reuses the first.
+  let opening = renderOpens.get(token);
+  if (!opening) {
+    opening = request<RenderBundle>(`/internal/render/${encodeURIComponent(token)}/open`, { method: "POST" });
+    renderOpens.set(token, opening);
+  }
+  const bundle = await opening;
+  setSharedItems({
+    token: bundle.key,
+    base: `/internal/render/session/${encodeURIComponent(bundle.key)}`,
+    dashboard: bundle.dashboard,
+    charts: new Map(bundle.charts.map((c) => [c.id, c])),
+    datasets: new Map(bundle.datasets.map((d) => [d.id, d])),
+  });
+  return bundle;
+}

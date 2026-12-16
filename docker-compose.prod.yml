@@ -29,6 +29,7 @@ services:
   backend:
     build:
       context: ./backend
+      target: web  # no browser in the web image
       args:
         INSTALL_DEV: "false"
     restart: unless-stopped
@@ -59,19 +60,27 @@ services:
 
   # Scheduled reports and alerts (app/scheduler.py): one process, not in the web workers
   # (4 workers would send 4 times). Waits for the backend, which runs the migrations.
+  # Its image (target scheduler) has headless Chromium for chart images: it opens nginx's
+  # /render page inside the Docker network and calls the backend's /internal/render directly.
   scheduler:
     build:
       context: ./backend
+      target: scheduler
       args:
         INSTALL_DEV: "false"
     restart: unless-stopped
     env_file: .env
+    environment:
+      VITA_RENDER_URL: http://web
+      VITA_INTERNAL_API_URL: http://backend:8000
     command: ["python", "-m", "app.scheduler"]
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       backend:
         condition: service_healthy
+      web:
+        condition: service_started
 
   web:
     build:

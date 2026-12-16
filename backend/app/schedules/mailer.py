@@ -24,12 +24,29 @@ class Attachment:
 
 
 @dataclass
+class InlineImage:
+    """An image the HTML shows with <img src="cid:{cid}"> (a related part, not a data: URL)."""
+
+    cid: str
+    content: bytes
+    filename: str
+    mime: str = "image/png"
+
+
+@dataclass
 class Email:
     to: list[str]
     subject: str
     text: str
     html: str | None = None
     attachments: list[Attachment] = field(default_factory=list)
+    images: list[InlineImage] = field(default_factory=list)
+
+    def size(self) -> int:
+        """About what it weighs on the wire (base64 adds a third)."""
+        raw = sum(len(a.content) for a in self.attachments)
+        raw += sum(len(i.content) for i in self.images)
+        return (raw * 4) // 3 + len(self.text) + len(self.html or "")
 
 
 class MailError(Exception):
@@ -62,9 +79,22 @@ def build_message(email: Email, sender: str) -> EmailMessage:
     message["From"] = sender
     message["To"] = ", ".join(email.to)
     message["Subject"] = email.subject
-    message.set_content(email.text)
+    message.set_content(email.text)  # the plain-text version, always
     if email.html:
         message.add_alternative(email.html, subtype="html")
+        parts = message.get_payload()
+        html_part = parts[-1] if isinstance(parts, list) else None
+        assert isinstance(html_part, EmailMessage)
+        for image in email.images:
+            maintype, subtype = image.mime.split("/", 1)
+            html_part.add_related(
+                image.content,
+                maintype=maintype,
+                subtype=subtype,
+                cid=f"<{image.cid}>",
+                filename=image.filename,
+                disposition="inline",
+            )
     for item in email.attachments:
         maintype, subtype = item.mime.split("/", 1)
         message.add_attachment(

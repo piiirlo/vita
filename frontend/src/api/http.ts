@@ -43,7 +43,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { "Content-Type": "application/json", ...init?.headers },
   });
-  if (response.status === 401 && !path.startsWith("/api/auth/") && !path.startsWith("/api/shared/")) {
+  if (response.status === 401 && !path.startsWith("/api/auth/") && !path.startsWith("/api/shared/") && !path.startsWith("/internal/")) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
   if (response.status === 204) return undefined as T;
@@ -127,8 +127,17 @@ export function inProject<T extends object>(input: T): T & { project_id?: number
 // charts and datasets from the link's own bundle, chart data / filter values / time extents
 // from the link's endpoints. Nobody may be logged in, so a 401 there doesn't send anyone to
 // the login page, and queries are never cancelled (that endpoint needs a login).
+// The scheduler's chart pictures (/render/<token>, Part 19) use the same mode with another
+// `base`: /internal/render/session/<key>.
 
-type SharedItems = { token: string; dashboard: unknown; charts: Map<number, unknown>; datasets: Map<number, unknown> };
+type SharedItems = {
+  token: string;
+  dashboard: unknown;
+  charts: Map<number, unknown>;
+  datasets: Map<number, unknown>;
+  /** Where the data endpoints are (default `/api/shared/<token>`). */
+  base?: string;
+};
 let shared: SharedItems | null = null;
 
 export function setSharedItems(items: SharedItems | null): void {
@@ -148,7 +157,8 @@ export function sharedDashboard<T>(id: number): T | undefined {
   return d?.id === id ? (d as T) : undefined;
 }
 
-/** `/api/shared/<token><rest>` while a link is open, else `normal`. */
+/** `/api/shared/<token><rest>` (or the render session's) while a link is open, else `normal`. */
 export function sharedPath(rest: string, normal: string): string {
-  return shared ? `/api/shared/${encodeURIComponent(shared.token)}${rest}` : normal;
+  if (!shared) return normal;
+  return `${shared.base ?? `/api/shared/${encodeURIComponent(shared.token)}`}${rest}`;
 }

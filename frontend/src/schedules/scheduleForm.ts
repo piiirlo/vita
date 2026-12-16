@@ -1,5 +1,5 @@
 /** The schedule form (Part 19): defaults, editing an existing one, checks. Pure. */
-import type { Schedule, ScheduleInput, ScheduleKind, ScheduleRun } from "../api/schedules.ts";
+import type { ReportFormat, Schedule, ScheduleInput, ScheduleKind, ScheduleRun } from "../api/schedules.ts";
 
 /** What a schedule reads: a dashboard, a chart, or (alerts) SQL on a connection. */
 export type ScheduleTarget =
@@ -15,6 +15,13 @@ export const EVERY_OPTIONS: { minutes: number; label: string }[] = [
   { minutes: 180, label: "Every 3 hours" },
   { minutes: 360, label: "Every 6 hours" },
   { minutes: 720, label: "Every 12 hours" },
+];
+
+/** What a report's email holds. "PDF" only for dashboards. */
+export const REPORT_FORMATS: { value: ReportFormat; label: string; hint: string }[] = [
+  { value: "images", label: "Images in the email", hint: "numbers, table previews and chart pictures" },
+  { value: "pdf", label: "PDF of the dashboard", hint: "the whole dashboard, attached" },
+  { value: "csv", label: "Data only (CSV)", hint: "a CSV file per chart" },
 ];
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -47,6 +54,7 @@ export function newSchedule(kind: ScheduleKind, target: ScheduleTarget, me: numb
     day_of_month: 1,
     timezone,
     include_csv: true,
+    format: "images",
     condition: "above",
     threshold: 0,
     notify_back_to_normal: true,
@@ -72,6 +80,7 @@ export function fromSchedule(s: Schedule): ScheduleInput {
     day_of_month: s.day_of_month ?? 1,
     timezone: s.timezone,
     include_csv: s.include_csv,
+    format: s.format,
     condition: s.condition,
     threshold: s.threshold,
     notify_back_to_normal: s.notify_back_to_normal,
@@ -129,6 +138,7 @@ export function statusOf(s: Schedule): { label: string; tone: "ok" | "muted" | "
 }
 
 export const RUN_LABELS: Record<ScheduleRun["status"], string> = {
+  queued: "Queued",
   running: "Running",
   sent: "Sent",
   failed: "Failed",

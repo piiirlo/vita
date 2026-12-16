@@ -572,7 +572,7 @@ class Schedule(Base):
 
 class ScheduleRun(Base):
     """One run of a schedule: sent / failed / checked (an alert check that sent nothing) /
-    running (claimed, not finished)."""
+    running (claimed, not finished) / queued ("Send now", waiting for the scheduler)."""
 
     __tablename__ = "schedule_runs"
 
@@ -588,3 +588,30 @@ class ScheduleRun(Base):
     recipients: Mapped[int] = mapped_column(default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Who pressed "Send now" (manual runs; the activity log names them).
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+
+class RenderToken(Base):
+    """A key for the scheduler's headless browser to draw one run's charts (Part 19 round 2).
+
+    The URL token opens once (`used_at`) and only until `expires_at`; opening gives the page
+    a session key (stored hashed like the token) for that run's charts and datasets only,
+    read with the owner's access. Both die at `expires_at` (set to now when the run ends)."""
+
+    __tablename__ = "render_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("schedule_runs.id", ondelete="CASCADE"), index=True
+    )
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    mode: Mapped[str] = mapped_column(String(10))  # images | pdf
+    chart_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    dashboard_id: Mapped[int | None]
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    session_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

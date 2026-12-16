@@ -11,6 +11,9 @@ from app.schedules.timing import MIN_EVERY_MINUTES, valid_timezone
 Kind = Literal["report", "alert"]
 Frequency = Literal["every", "daily", "weekly", "monthly"]
 Condition = Literal["above", "below", "change"]
+# A report's email: chart images (values, table previews, images), the dashboard as a PDF,
+# or only the data as CSV files.
+ReportFormat = Literal["images", "pdf", "csv"]
 
 EMAIL = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -38,8 +41,9 @@ class ScheduleIn(BaseModel):
     day_of_month: int | None = Field(default=None, ge=1, le=31)
     timezone: str = "UTC"
 
-    # Reports.
+    # Reports. CSV files are attached when asked for (always with "csv").
     include_csv: bool = True
+    format: ReportFormat = "images"
     # Alerts.
     condition: Condition = "above"
     threshold: float = 0
@@ -135,6 +139,7 @@ class ScheduleOut(BaseModel):
     timezone: str
     schedule_text: str
     include_csv: bool
+    format: ReportFormat
     condition: Condition
     threshold: float
     notify_back_to_normal: bool

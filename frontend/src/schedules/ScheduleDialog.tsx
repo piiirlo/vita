@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import {
   createSchedule,
   errorText,
@@ -20,6 +21,7 @@ import { Modal, ModalActions } from "../components/ui/dialog.tsx";
 import {
   EVERY_OPTIONS,
   WEEKDAYS,
+  REPORT_FORMATS,
   formProblem,
   fromSchedule,
   newSchedule,
@@ -38,11 +40,13 @@ type Props = {
   onSaved?(schedule: Schedule): void;
 };
 
-/** Create or edit a scheduled report (a dashboard or a chart: CSV + a link) or an alert (a
- * chart's number or a SQL query's number against a condition). Part 19. */
+/** Create or edit a scheduled report (a dashboard or a chart: values, table previews and chart
+ * images, a PDF, or CSV only; always a link) or an alert (a chart's number or a SQL query's
+ * number against a condition). Part 19. */
 export default function ScheduleDialog({ kind = "report", target, existing, onClose, onSaved }: Props) {
   const auth = useAuth();
   const me = auth.state.status === "authenticated" ? auth.state.user.id : null;
+  const isAdmin = auth.state.status === "authenticated" && auth.state.user.is_admin;
   const [input, setInput] = useState<ScheduleInput>(() =>
     existing ? fromSchedule(existing) : newSchedule(kind, target ?? { type: "sql", projectId: 0 }, me),
   );
@@ -53,6 +57,7 @@ export default function ScheduleDialog({ kind = "report", target, existing, onCl
   const [connections, setConnections] = useState<Connection[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [peopleKey, setPeopleKey] = useState(0);
 
   const isAlert = input.kind === "alert";
   const isSql = input.dashboard_id === null && input.chart_id === null;
@@ -75,6 +80,24 @@ export default function ScheduleDialog({ kind = "report", target, existing, onCl
       cancelled = true;
     };
   }, [projectId, isSql]);
+
+  // Back from adding someone's email address (the Users page, another tab): list them again.
+  useEffect(() => {
+    if (peopleKey === 0) return;
+    let cancelled = false;
+    listRecipients(projectId)
+      .then((p) => !cancelled && setPeople(p))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [peopleKey, projectId]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const onFocus = () => setPeopleKey((k) => k + 1);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [isAdmin]);
 
   function toggleRecipient(id: number, on: boolean) {
     set({ recipient_user_ids: on ? [...input.recipient_user_ids, id] : input.recipient_user_ids.filter((r) => r !== id) });
@@ -125,7 +148,7 @@ export default function ScheduleDialog({ kind = "report", target, existing, onCl
     <Modal title={title} onClose={onClose} onSubmit={(e) => void submit(e)} wide>
       <p className="muted schedule-what">
         {what}
-        {isAlert ? " — checked with your access; you're emailed when it crosses the line." : " — sent as CSV with a link, with your access."}
+        {isAlert ? " — checked with your access; you're emailed when it crosses the line." : " — emailed with a link, with your access."}
       </p>
       {error && <ErrorAlert>{error}</ErrorAlert>}
 
@@ -254,6 +277,11 @@ export default function ScheduleDialog({ kind = "report", target, existing, onCl
                   {p.name}
                   <small className="muted">{p.email ?? "no email address"}</small>
                 </label>
+                {!p.email && isAdmin && (
+                  <Link className="small add-email" to={`/users?edit=${p.id}`} target="_blank" rel="noreferrer">
+                    Add email
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
@@ -294,10 +322,32 @@ export default function ScheduleDialog({ kind = "report", target, existing, onCl
           </label>
         </div>
       ) : (
-        <label className="checkbox">
-          <input type="checkbox" checked={input.include_csv} onChange={(e) => set({ include_csv: e.target.checked })} />
-          Attach the data as CSV
-        </label>
+        <>
+          <fieldset className="schedule-format">
+            <legend>What to send</legend>
+            {REPORT_FORMATS.filter((f) => f.value !== "pdf" || input.dashboard_id !== null).map((f) => (
+              <label key={f.value} className="checkbox">
+                <input
+                  type="radio"
+                  name="report-format"
+                  value={f.value}
+                  checked={input.format === f.value}
+                  onChange={() => set({ format: f.value })}
+                />
+                <span>
+                  {f.label}
+                  <small className="muted"> — {f.hint}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {input.format !== "csv" && (
+            <label className="checkbox">
+              <input type="checkbox" checked={input.include_csv} onChange={(e) => set({ include_csv: e.target.checked })} />
+              Also attach the data as CSV
+            </label>
+          )}
+        </>
       )}
 
       <ModalActions>

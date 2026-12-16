@@ -36,7 +36,9 @@ services:
       retries: 10
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      target: web  # no browser in the web image
     env_file: .env
     environment:
       # File change events don't reliably cross Docker bind mounts on Windows/macOS.
@@ -60,9 +62,13 @@ services:
         condition: service_healthy
 
   # Runs scheduled reports and alerts (app/scheduler.py). Its own service, never inside the
-  # web workers; two of them would still send once (FOR UPDATE SKIP LOCKED).
+  # web workers; two of them would still send once (FOR UPDATE SKIP LOCKED). Its image has
+  # headless Chromium (Playwright) for chart images; it opens the frontend's /render page
+  # (VITA_RENDER_URL, default http://frontend:5173) inside the Docker network.
   scheduler:
-    build: ./backend
+    build:
+      context: ./backend
+      target: scheduler
     env_file: .env
     command: ["python", "-m", "app.scheduler"]
     volumes:
@@ -73,6 +79,8 @@ services:
       db:
         condition: service_healthy
       backend:
+        condition: service_started
+      frontend:
         condition: service_started
 
   # Catches every email in dev (nothing leaves the machine). Inbox: http://127.0.0.1:8025.

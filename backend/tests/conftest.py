@@ -64,7 +64,7 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
     with test_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE schedule_runs, schedules, app_settings, activity_log, dashboard_shares, projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
+                "TRUNCATE render_tokens, schedule_runs, schedules, app_settings, activity_log, dashboard_shares, projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
             )
         )
     return sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
@@ -228,3 +228,44 @@ def mail() -> Iterator[FakeMailer]:
     previous = mailer.set_mailer(fake)
     yield fake
     mailer.set_mailer(previous)
+
+
+# A 1x1 PNG: what the fake renderer "draws".
+TINY_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360f8cfc0f01f0005000201e2263c"
+    "9f0000000049454e44ae426082"
+)
+
+
+class FakeRenderer:
+    """Stands in for the scheduler's headless browser (tests never start Chromium).
+    `fail` = {chart id: why}; `error` = nothing can be drawn; `image` = the bytes "drawn"."""
+
+    def __init__(self) -> None:
+        self.jobs: list[Any] = []
+        self.fail: dict[int, str] = {}
+        self.error: str | None = None
+        self.image = TINY_PNG
+
+    def render(self, job: Any) -> Any:
+        from app.schedules.render import RenderResult
+
+        self.jobs.append(job)
+        if self.error:
+            return RenderResult(error=self.error)
+        if job.mode == "pdf":
+            return RenderResult(pdf=b"%PDF-1.7 fake")
+        images = {i: self.image for i in job.chart_ids if i not in self.fail}
+        return RenderResult(images=images, failed={i: r for i, r in self.fail.items()
+                                                   if i in job.chart_ids})  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
+def renderer() -> Iterator[FakeRenderer]:
+    from app.schedules import render
+
+    fake = FakeRenderer()
+    previous = render.set_renderer(fake)
+    yield fake
+    render.set_renderer(previous)

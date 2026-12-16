@@ -46,8 +46,18 @@ class Settings(BaseSettings):
     smtp_tls: Literal["starttls", "ssl", "none"] = "starttls"
     # The address people open Vita at, for links in emails (no trailing slash).
     vita_public_url: str = "http://localhost:5173"
-    # The scheduler service (`python -m app.scheduler`): how often it looks for due jobs.
-    vita_scheduler_poll_seconds: int = 20
+    # The scheduler service (`python -m app.scheduler`): how often it looks for due jobs
+    # (and for "Send now" runs waiting for it).
+    vita_scheduler_poll_seconds: int = 5
+    # Chart images (Part 19 round 2): the scheduler's headless Chromium opens the app's
+    # /render page here (the frontend inside the Docker network: dev Vite, prod nginx) and
+    # sends that page's /internal/render calls to the backend directly.
+    vita_render_url: str = "http://frontend:5173"
+    vita_internal_api_url: str = "http://backend:8000"
+    # Per chart: how long a chart may take to draw before it's left out of the email.
+    vita_render_chart_timeout_seconds: int = 30
+    # The most an email may weigh (images, PDF, CSV). Past it, images are dropped.
+    vita_email_max_mb: int = 10
 
     @field_validator("smtp_tls", mode="before")
     @classmethod

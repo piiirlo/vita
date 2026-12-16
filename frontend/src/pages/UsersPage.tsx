@@ -1,5 +1,6 @@
 import { KeyRound, Pencil, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import {
   createUser,
   getEmailStatus,
@@ -42,6 +43,19 @@ export default function UsersPage() {
       .catch((err: unknown) => setError(errorText(err)));
   }, []);
   useEffect(load, [load]);
+
+  // ?edit=<id>: open that user's form (the schedule dialog's "Add email" link).
+  const [search, setSearch] = useSearchParams();
+  const editId = Number(search.get("edit")) || null;
+  useEffect(() => {
+    if (editId === null || users === null) return;
+    const user = users.find((u) => u.id === editId);
+    if (user) setDialog({ kind: "edit", user });
+    setSearch((s) => {
+      s.delete("edit");
+      return s;
+    }, { replace: true });
+  }, [editId, users, setSearch]);
 
   async function toggleDisabled(user: UserAccount) {
     try {

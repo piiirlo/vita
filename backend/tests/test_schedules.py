@@ -381,8 +381,13 @@ def test_send_now_and_activity_log(
             "/api/schedules", json=report_in(world, chart_id=world.chart, dashboard_id=None)
         )
     )
-    run = _ok(world.admin.post(f"/api/schedules/{created['id']}/run"))
-    assert (run["status"], run["trigger"]) == ("sent", "manual")
+    queued = world.admin.post(f"/api/schedules/{created['id']}/run")
+    assert queued.status_code == 202
+    assert (queued.json()["status"], queued.json()["trigger"]) == ("queued", "manual")
+    assert mail.sent == []  # the web request never sends: the scheduler does
+    assert runner.tick(session_factory) == 1
+    [run] = runs(session_factory, created["id"])
+    assert (run.status, run.trigger) == ("sent", "manual")
     assert f"/projects/{world.project}/charts/{world.chart}" in mail.sent[0].text
     assert (
         _ok(world.admin.get(f"/api/schedules/{created['id']}"))["next_run_at"]
@@ -449,7 +454,8 @@ def test_alert_triggers_once_then_quiet_then_back_to_normal(
     first = check("SELECT 150", 0)
     assert (first.status, first.value) == ("sent", 150)
     assert mail.sent[-1].subject == "Vita alert: Orders high"
-    assert "is above 100: the value is 150" in mail.sent[-1].text
+    assert "“Orders high” is above 100." in mail.sent[-1].text
+    assert "Current value: 150" in mail.sent[-1].text
 
     assert check("SELECT 170", 15).status == "checked"  # still above: quiet
     assert len(mail.sent) == 1
@@ -493,9 +499,11 @@ def test_alert_change_by_percent_and_chart_number(
         world, connection_id=None, sql=None, chart_id=chart["id"], threshold=1
     )
     created = _ok(world.admin.post("/api/schedules", json=chart_alert))
-    run = _ok(world.admin.post(f"/api/schedules/{created['id']}/run"))
-    assert run["status"] == "sent"
-    assert run["value"] > 1
+    assert world.admin.post(f"/api/schedules/{created['id']}/run").status_code == 202
+    assert runner.tick(session_factory) == 1
+    run = runs(session_factory, created["id"])[-1]
+    assert run.status == "sent"
+    assert run.value is not None and run.value > 1
 
 
 def test_viewer_of_dashboard_cannot_use_another_projects_target(

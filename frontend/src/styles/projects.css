@@ -796,3 +796,74 @@ a.folder-paper:hover {
   font: inherit;
   font-size: 13px;
 }
+
+/* ---------- Part 19 round 2: the scheduler's chart pictures (/render/:token) ---------- */
+
+.render-page {
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text);
+}
+.render-images {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.render-chart {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--surface);
+  border-radius: 20px;
+}
+/* Email pictures sit inside the email's own card: no card, no shadow, no corners. */
+.render-chart.bare {
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.render-chart.placed {
+  position: absolute;
+}
+.render-chart-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+/* Like a dashboard tile's body: ChartView and ECharts grow into it (flex), big numbers
+   scale with it (container units). */
+.render-chart-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: size;
+}
+.render-pdf {
+  box-sizing: border-box;
+}
+.render-pdf-title {
+  font-size: 28px;
+  font-weight: 600;
+  margin: 0 0 20px;
+}
+.render-pdf-grid {
+  position: relative;
+}
+.render-text {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow: hidden;
+}
+.schedule-format {
+  display: grid;
+  gap: 6px;
+}
+.add-email {
+  margin-left: 28px;
+  color: var(--accent-text);
+}
