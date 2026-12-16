@@ -693,6 +693,106 @@ def test_replace_and_append_only_for_uploaded_datasets(
     assert client.post(url, content=b"a\n1\n").status_code == 400  # a dataset, but mode create
 
 
+def drop_uploaded_table(schema: str, table: str) -> None:
+    with psycopg.connect(bootstrap._admin_conninfo(TEST_UPLOADS_DB), autocommit=True) as admin:
+        admin.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(schema, table)))
+
+
+def rows_as_project(server: bootstrap.UploadsServer, table: str) -> list[tuple[Any, ...]]:
+    """What the project's own role reads (its grants work on a re-created table too)."""
+    with reader(server) as conn:
+        query = sql.SQL("SELECT region, amount FROM {} ORDER BY region")
+        return conn.execute(query.format(sql.Identifier("project_1", table))).fetchall()
+
+
+def test_replace_creates_a_missing_table_again(
+    client: TestClient, uploads_db: bootstrap.UploadsServer
+) -> None:
+    dataset = uploaded_dataset(client)
+    region = next(c for c in dataset["columns"] if c["name"] == "region")
+    keys = ("id", "label", "generic_type_override", "is_temporal", "is_dimension", "is_hidden",
+            "description")  # fmt: skip
+    labels = {"1": "North"}
+    response = client.put(f"/api/datasets/{dataset['id']}", json={
+        "name": dataset["name"], "description": None, "main_time_column": "sold_on",
+        "columns": [{**{k: region[k] for k in keys}, "value_labels": labels}]})  # fmt: skip
+    assert response.status_code == 200, response.text
+    metric = client.post(f"/api/datasets/{dataset['id']}/metrics",
+                         json={"name": "total_amount", "expression": "SUM(amount)"})  # fmt: skip
+    assert metric.status_code == 201, metric.text
+    chart = client.post("/api/charts", json={"name": "Sales total", "viz_type": "big_number",
+        "params": {"query": {"dataset_id": dataset["id"], "metrics": ["total_amount"]}}}).json()  # fmt: skip
+    board = client.post("/api/dashboards", json={"name": "Sales", "layout": []}).json()
+    added = client.post(f"/api/dashboards/{board['id']}/charts", json={"chart_id": chart["id"]})
+    assert added.status_code in (200, 201), added.text
+    drop_uploaded_table("project_1", dataset["table_name"])  # e.g. dropped by hand
+
+    # Appending has nowhere to go.
+    response = upload_into(client, dataset, SALES_CSV, "append")
+    assert response.status_code == 409 and "Replace file" in response.json()["detail"]
+    # The dataset's own columns are still expected, by name.
+    short = upload_into(client, dataset, "region,sold_on\n1,2024-01-05\n", "replace").json()
+    assert short["missing_columns"] == ["amount"]
+    assert any(p["blocking"] and "“amount”" in p["message"] for p in short["problems"])
+
+    csv = "Sold_On,Region,Amount\n2024-03-01,1,4\n2024-03-02,2,6\n"
+    response = upload_into(client, dataset, csv, "replace")
+    assert response.status_code == 201, response.text
+    preview = response.json()
+    assert preview["missing_columns"] == []
+    types = {c["name"]: (c["type"], c["status"], c["locked"]) for c in preview["columns"]}
+    assert types == {"sold_on": ("date", "matched", True), "region": ("integer", "matched", True),
+                     "amount": ("integer", "matched", True)}  # fmt: skip
+    job = do_import(client, preview)
+    assert job["status"] == "done", job["error"]
+    assert job["dataset_id"] == dataset["id"]
+
+    after = client.get(f"/api/datasets/{dataset['id']}").json()
+    assert (after["schema"], after["table_name"]) == ("project_1", dataset["table_name"])
+    assert after["is_upload"] is True
+    assert next(c for c in after["columns"] if c["name"] == "region")["value_labels"] == labels
+    assert {m["name"] for m in after["metrics"]} == {"count", "total_amount"}
+    assert after["main_time_column"] == "sold_on"
+    assert total(client, dataset["id"]) == 10
+    assert client.get(f"/api/charts/{chart['id']}").status_code == 200
+    tiles = client.get(f"/api/dashboards/{board['id']}").json()["layout"]
+    assert [t.get("chart_id") for t in tiles] == [chart["id"]]
+    assert rows_as_project(uploads_db, dataset["table_name"]) == [(1, 4), (2, 6)]
+
+
+def test_replace_moves_a_dataset_out_of_an_old_schema(
+    client: TestClient, uploads_db: bootstrap.UploadsServer, session_factory: sessionmaker[Session]
+) -> None:
+    from app.models import Dataset
+
+    dataset = uploaded_dataset(client)
+    # A dataset still pointing to the shared schema of before Part 18. A table of the same
+    # name is in the project's schema (not this dataset's: it must stay as it is).
+    with session_factory() as db:
+        row = db.get(Dataset, dataset["id"])
+        assert row is not None
+        row.schema = bootstrap.SCHEMA
+        db.commit()
+
+    csv = "region,amount,sold_on\n5,50,2024-04-01\n"
+    preview = upload_into(client, dataset, csv, "replace").json()
+    assert preview["missing_columns"] == [] and preview["target"]["id"] == dataset["id"]
+    job = do_import(client, preview)
+    assert job["status"] == "done", job
+
+    after = client.get(f"/api/datasets/{dataset['id']}").json()
+    moved = f"{dataset['table_name']}_2"
+    assert (after["id"], after["schema"], after["table_name"]) == (
+        dataset["id"],
+        "project_1",
+        moved,
+    )
+    assert after["is_upload"] is True
+    assert total(client, dataset["id"], SUM_AMOUNT) == 50
+    assert rows_as_project(uploads_db, moved) == [(5, 50)]
+    assert rows_as_project(uploads_db, dataset["table_name"]) == [(1, 10), (2, 20)]  # untouched
+
+
 # ---------- deleting ----------
 
 

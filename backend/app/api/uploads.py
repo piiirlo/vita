@@ -30,7 +30,7 @@ from app.permissions import require_role
 from app.schemas.uploads import ImportIn, ReadOptionsIn, TargetDataset, UploadOut, UploadPreview
 from app.uploads import bootstrap, files
 from app.uploads.excel import is_xlsx, sheet_names
-from app.uploads.importer import run_import, table_columns
+from app.uploads.importer import run_import, target_table
 from app.uploads.names import dataset_name_for
 from app.uploads.preview import FileKind, Target, build_preview, detect_options
 from app.uploads.reading import ReadError, looks_binary
@@ -68,16 +68,14 @@ def _uploads_connection(db: Session) -> Connection:
 
 
 def uploaded_table_dataset(db: Session, dataset_id: int) -> Dataset:
-    """A dataset whose data comes from an uploaded file (a table of the Uploads database)."""
+    """A dataset whose data comes from an uploaded file (a table of the Uploads database).
+    Its schema may be an old one (before Part 18) or its table gone: a replace then creates
+    the table again in the project's schema (`importer.target_table`)."""
     dataset = db.get(Dataset, dataset_id)
     if dataset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Dataset not found")
     conn = _uploads_connection(db)
-    if (
-        dataset.connection_id != conn.id
-        or dataset.kind != "table"
-        or dataset.schema != bootstrap.project_schema(dataset.project_id)
-    ):
+    if dataset.connection_id != conn.id or dataset.kind != "table" or not dataset.table_name:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             "Only datasets made from an uploaded file can get their data from a file.",
@@ -126,12 +124,19 @@ def _target(db: Session, upload: Upload) -> tuple[TargetDataset | None, Target |
     dataset = db.get(Dataset, upload.dataset_id)
     if dataset is None or dataset.table_name is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The dataset was deleted.")
-    columns = table_columns(bootstrap.project_schema(dataset.project_id), dataset.table_name)
-    if not columns:
+    target = target_table(dataset)
+    if target.recreate and upload.mode == "append":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f'The table "{dataset.table_name}" no longer exists. Use Replace file to create '
+            "it again from a file.",
+        )
+    if not target.columns:
         raise HTTPException(
             status.HTTP_409_CONFLICT, f'The table "{dataset.table_name}" no longer exists.'
         )
-    return TargetDataset(id=dataset.id, name=dataset.name, table_name=dataset.table_name), columns
+    info = TargetDataset(id=dataset.id, name=dataset.name, table_name=dataset.table_name)
+    return info, target.columns
 
 
 def _preview_out(

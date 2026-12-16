@@ -72,6 +72,37 @@ def table_columns(schema: str, table: str) -> Target:
     return [(str(name), _FROM_PG.get(str(data_type), "text")) for name, data_type in rows]
 
 
+_FROM_RAW: dict[str, ColumnType] = {pg.lower(): kind for kind, pg in PG_TYPES.items()}
+
+
+def _upload_type(raw_type: str) -> ColumnType:
+    """A dataset column's saved database type ("BIGINT", "NUMERIC(10, 2)") as an upload type."""
+    raw = raw_type.lower().split("(")[0].strip()
+    return _FROM_PG.get(raw) or _FROM_RAW.get(raw, "text")
+
+
+@dataclass
+class TargetTable:
+    """Where a replacing / appending file goes and the columns it must have."""
+
+    columns: Target
+    # The table is gone, or the dataset points to a schema that isn't its project's own
+    # (from before Part 18): a replace creates the table again in the project's schema.
+    recreate: bool
+
+
+def target_table(dataset: Dataset) -> TargetTable:
+    """The dataset's table as it is, or, when it can't be used, the columns the dataset
+    expects (its saved columns, with their saved types) for a new table."""
+    own = bootstrap.project_schema(dataset.project_id)
+    if dataset.schema == own and dataset.table_name:
+        columns = table_columns(own, dataset.table_name)
+        if columns:
+            return TargetTable(columns, recreate=False)
+    expected = sorted((c for c in dataset.columns if not c.is_missing), key=lambda c: c.position)
+    return TargetTable([(c.name, _upload_type(c.raw_type)) for c in expected], recreate=True)
+
+
 def _free_table_name(conn: psycopg.Connection[Any], schema: str, wanted: str) -> str:
     taken = {
         r[0]
@@ -103,6 +134,8 @@ class Job:
     target_table: str | None
     # The project's own schema (Part 18).
     schema: str
+    # Replace: the expected columns, and whether the table must be created again.
+    target: TargetTable | None = None
 
 
 def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[Session]) -> None:
@@ -121,6 +154,7 @@ def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[
             target_dataset_id=target.id if target else None,
             target_table=target.table_name if target else None,
             schema=bootstrap.project_schema(upload.project_id),
+            target=target_table(target) if target else None,
         )
         bootstrap.ensure_project_space(upload.project_id)
         token = upload.token
@@ -143,7 +177,7 @@ def run_import(upload_id: int, payload: ImportIn, session_factory: sessionmaker[
             )
         else:
             assert job.target_dataset_id is not None
-            dataset_id = _refresh_dataset(session_factory, job.target_dataset_id)
+            dataset_id = _refresh_dataset(session_factory, job.target_dataset_id, job.schema, table)
         update(status="done", progress=1.0, dataset_id=dataset_id, finished_at=datetime.now(UTC))
         _log_activity(session_factory, upload_id, dataset_id, rows)
         log.info("Upload %s: %s rows (%s) into %s.%s", upload_id, rows, job.mode, job.schema, table)
@@ -187,9 +221,13 @@ def _load(
     if not job.path.exists():
         raise ImportStopped("The uploaded file is gone (it's kept for an hour). Upload it again.")
     options = payload.options
-    target = table_columns(job.schema, job.target_table) if job.target_table else None
-    if job.target_table and not target:
-        raise ImportStopped(f'The table "{job.target_table}" of this dataset no longer exists.')
+    target = job.target.columns if job.target else None
+    recreate = job.target is not None and job.target.recreate
+    if recreate and job.mode == "append":
+        raise ImportStopped(
+            f'The table "{job.target_table}" of this dataset no longer exists. Use Replace '
+            "file to create it again from a file."
+        )
     preview = build_preview(job.path, options, job.kind, target, job.mode)  # type: ignore[arg-type]
     blocking = [p.message for p in preview.problems if p.blocking]
     if blocking:
@@ -205,6 +243,12 @@ def _load(
             assert job.target_table is not None
             table = job.target_table
             load_into = table
+        elif recreate:
+            # The table is gone (or in an old schema): a new one in the project's schema,
+            # under the same name when it's free there. The dataset is pointed to it.
+            assert job.target_table is not None
+            table = _free_table_name(conn, job.schema, job.target_table)
+            load_into = table
         else:
             table = job.target_table or _free_table_name(
                 conn, job.schema, table_name_for(job.file_name)
@@ -215,6 +259,7 @@ def _load(
                 if job.mode == "replace"
                 else table
             )
+        if job.mode != "append":
             conn.execute(
                 sql.SQL("CREATE TABLE {} ({})").format(
                     sql.Identifier(job.schema, load_into),
@@ -279,7 +324,7 @@ def _load(
                         last_report = now
                         update(progress=min(progress(), 0.99), rows_done=rows_done)
             ragged = len(source.ragged)
-        if job.mode == "replace":
+        if job.mode == "replace" and not recreate:
             conn.execute(sql.SQL("DROP TABLE {}").format(sql.Identifier(job.schema, table)))
             conn.execute(
                 sql.SQL("ALTER TABLE {} RENAME TO {}").format(
@@ -361,15 +406,19 @@ def _create_dataset(
         raise
 
 
-def _refresh_dataset(session_factory: sessionmaker[Session], dataset_id: int) -> int:
-    """After replace / append: sync the columns (labels, metrics, settings are kept; new
-    columns are added) and mark the Uploads connection changed, so no chart is served a
-    cached result of the old data (the cache key includes the connection's last change)."""
+def _refresh_dataset(
+    session_factory: sessionmaker[Session], dataset_id: int, schema: str, table: str
+) -> int:
+    """After replace / append: point the dataset to its table (a re-created table may have a
+    new schema or name), sync the columns (labels, metrics, settings are kept; new columns
+    are added) and mark the Uploads connection changed, so no chart is served a cached
+    result of the old data (the cache key includes the connection's last change)."""
     with session_factory() as db:
         dataset = db.get(Dataset, dataset_id)
         if dataset is None:
             raise ImportStopped("The dataset was deleted during the import.")
         conn = _uploads_connection(db)
+        dataset.schema, dataset.table_name = schema, table
         detected = detect_columns(bootstrap.project_details(dataset.project_id), DatasetSource(
             "table", schema=dataset.schema, table_name=dataset.table_name))  # fmt: skip
         merge_columns(dataset, detected)
