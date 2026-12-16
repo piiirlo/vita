@@ -26,5 +26,8 @@ suite("activity lines", () => {
     expect(describe(entry({ action: "changed", object_type: "project", object_name: "Team B", detail: "renamed from Team" }))).toBe(
       "Sam changed the project (renamed from Team)",
     );
+    expect(
+      describe(entry({ action: "sent", object_type: "schedule", user_name: "Vita", object_name: "Morning sales", detail: "Sent to 2 people." })),
+    ).toBe("Vita sent schedule Morning sales (Sent to 2 people.)");
   });
 });

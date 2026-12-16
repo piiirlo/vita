@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
+  getCurrentProject,
   addChartToDashboard,
   clearSetupDraft,
   createChart,
@@ -54,6 +55,10 @@ import { useCrumbTitle, useProject } from "../projects/projectContext.ts";
 import { freeName, suggestChartName } from "../setup/chartName.ts";
 import { ADD_CHART_STEPS, PROJECT_STEPS } from "../setup/draft.ts";
 import WizardSteps from "../setup/WizardSteps.tsx";
+import ScheduleDialog from "../schedules/ScheduleDialog.tsx";
+
+/** Charts with one number an alert can watch (Part 19). */
+const ALERT_VIZ: string[] = ["big_number", "gauge"];
 
 
 /** Results remember the chart state they were made for, so a stale result is never drawn
@@ -97,6 +102,7 @@ export default function ChartEditorPage() {
   const [tab, setTab] = useState<Tab>("chart");
   const [sideTab, setSideTab] = useState<SideTab>("data");
   const [saveDialog, setSaveDialog] = useState(false);
+  const [scheduling, setScheduling] = useState<"report" | "alert" | null>(null);
   // "Save" in the unsaved-changes dialog of a new chart: name it first, then leave.
   const [leaveAfterSaveAs, setLeaveAfterSaveAs] = useState(false);
   const [addToDashboard, setAddToDashboard] = useState(false);
@@ -500,6 +506,19 @@ export default function ChartEditorPage() {
             <button onClick={() => setAddToDashboard(true)} title="Add this saved chart to a dashboard">
               Add to dashboard
             </button>
+          )}
+          {chart && <button onClick={() => setScheduling("report")}>Schedule report</button>}
+          {chart && ALERT_VIZ.includes(chart.viz_type) && (
+            <button onClick={() => setScheduling("alert")} title="Email when this number crosses a line">
+              Set alert
+            </button>
+          )}
+          {chart && scheduling && (
+            <ScheduleDialog
+              kind={scheduling}
+              target={{ type: "chart", id: chart.id, name: chart.name, projectId: chart.project_id ?? getCurrentProject() ?? 0 }}
+              onClose={() => setScheduling(null)}
+            />
           )}
         </div>
 

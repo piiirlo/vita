@@ -10,6 +10,7 @@ export * from "./api/datasets.ts";
 export * from "./api/health.ts";
 export * from "./api/projects.ts";
 export * from "./api/queries.ts";
+export * from "./api/schedules.ts";
 export * from "./api/sharing.ts";
 export * from "./api/uploads.ts";
 export * from "./api/users.ts";

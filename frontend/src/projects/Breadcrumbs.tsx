@@ -8,6 +8,7 @@ const SECTION_NAMES = {
   datasets: "Datasets",
   "sql-lab": "SQL Lab",
   connections: "Connections",
+  reports: "Reports & alerts",
 } as const;
 
 /** Projects / <project> / <section> / <item>, the last one as plain text. */

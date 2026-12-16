@@ -57,6 +57,22 @@ services:
       db:
         condition: service_healthy
 
+  # Scheduled reports and alerts (app/scheduler.py): one process, not in the web workers
+  # (4 workers would send 4 times). Waits for the backend, which runs the migrations.
+  scheduler:
+    build:
+      context: ./backend
+      args:
+        INSTALL_DEV: "false"
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "app.scheduler"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      backend:
+        condition: service_healthy
+
   web:
     build:
       context: ./frontend

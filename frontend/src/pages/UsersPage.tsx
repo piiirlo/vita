@@ -2,17 +2,21 @@ import { KeyRound, Pencil, UserPlus } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   createUser,
+  getEmailStatus,
   getSettings,
   listUsers,
   resetUserPassword,
+  sendTestEmail,
   updateSettings,
   updateUser,
   type AppSettings,
+  type EmailStatus,
   type UserAccount,
 } from "../api.ts";
 import { useAuth } from "../auth/auth.ts";
 import { toast } from "../components/toast.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { Modal, ModalActions } from "../components/ui/dialog.tsx";
 import { SkeletonLines } from "../components/ui/skeleton.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
@@ -313,6 +317,79 @@ function SettingsCard() {
           onChange={(e) => void change({ public_links: e.target.checked })}
         />
       </div>
+      <div className="settings-row">
+        <label htmlFor="setting-outside-emails">
+          <strong>Allow sending to outside emails</strong>
+          <br />
+          <small className="muted">Reports and alerts may go to addresses that aren't Vita users. Turning this off leaves them out of the next sends.</small>
+        </label>
+        <input
+          id="setting-outside-emails"
+          type="checkbox"
+          checked={settings.outside_emails}
+          onChange={(e) => void change({ outside_emails: e.target.checked })}
+        />
+      </div>
+      <EmailSettings />
     </section>
+  );
+}
+
+/** Email (Part 19): whether SMTP is set up in .env (never the password), and a test email. */
+function EmailSettings() {
+  const [status, setStatus] = useState<EmailStatus | null>(null);
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getEmailStatus()
+      .then(setStatus)
+      .catch((err: unknown) => setError(errorText(err)));
+  }, []);
+
+  async function test() {
+    setBusy(true);
+    setError(null);
+    try {
+      const sent = await sendTestEmail(to.trim() || null);
+      toast.success(`Test email sent to ${sent.to}`);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="settings-row settings-email">
+      <div>
+        <strong>Email</strong>
+        <br />
+        {status === null ? (
+          <small className="muted">Checking…</small>
+        ) : status.configured ? (
+          <small className="muted">
+            Set up: {status.host}:{status.port} ({status.tls === "none" ? "no TLS" : status.tls}), from {status.from_address}
+            {status.user ? `, login ${status.user}${status.has_password ? " with a password" : ""}` : ", no login"}.
+          </small>
+        ) : (
+          <small className="muted">Not set up: add SMTP_HOST and SMTP_FROM to .env and restart. Reports and alerts can&apos;t be sent.</small>
+        )}
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+      </div>
+      <div className="settings-email-test">
+        <input
+          type="email"
+          aria-label="Send the test to"
+          placeholder="Your address"
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+        />
+        <Button size="sm" onClick={() => void test()} disabled={busy || !status?.configured}>
+          {busy ? "Sending…" : "Send test email"}
+        </Button>
+      </div>
+    </div>
   );
 }

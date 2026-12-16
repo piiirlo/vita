@@ -52,10 +52,12 @@ One part at a time, in order:
 18. **Users, roles and sharing** — Round 1 *(done)*: Admin / normal users, fixed project roles
     (Viewer / Editor / Owner), Users page, Members panel, every rule enforced in the backend.
     Round 2 *(done)*: per-project upload schemas and roles, "Who can create projects", share a
-    dashboard by link, activity log.
+. **Scheduled reports and alerts** — Round 1 *(done)*: SMTP email (Mailpit in dev), the
+    scheduler service, reports (dashboard / chart as CSV + link), alerts (a chart's number or
+    SQL: above / below / change %, quiet until normal, cooldown), the Reports & alerts page.
 
-**Out of scope for v1:** configurable permissions (roles are fixed), alerts, scheduled
-reports, chart types beyond the 15 of Part 11.
+**Out of scope for v1:** configurable permissions (roles are fixed), chart types beyond the 15
+of Part 11.
 
 ## Working rules
 - Work on one part at a time. Don't start the next part unless asked.
@@ -231,6 +233,34 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     entry committed with the change; `GET /api/projects/{id}/activity?before=` (owners). Query history has `user_id`: users see their
     own. Tests: `tests/test_permissions.py` (each role × each endpoint; the conftest user is an
     admin).
+  - Reports and alerts (Part 19): `app/schedules/` (no FastAPI routes) + `app/api/schedules.py`
+    (`/api/schedules`). Tables `schedules` (kind report / alert; target dashboard / chart /
+    connection + SQL; recipient user ids + outside emails; frequency every (minutes, alerts) /
+    daily / weekly (1 = Monday) / monthly (31 = last day) at a local `time_of_day` in `timezone`;
+    `options`; `next_run_at` UTC; `owner_id` = runs as; `stopped_reason`; alert state) and
+    `schedule_runs` (sent / failed / checked / running, message, value). `timing.py` (pure,
+    zoneinfo: local time kept across DST). **Never send from the web workers**: the `scheduler`
+    compose service (`python -m app.scheduler`, dev and prod) polls every
+    `VITA_SCHEDULER_POLL_SECONDS`; `runner.claim_next` locks one due row `FOR UPDATE SKIP LOCKED`,
+    sets the next run after *now* (missed runs = one run) and commits the claim before running.
+    A run checks its owner is still an active Editor+ of the project, else it **stops** with a
+    reason (Resume = run as the resumer; saving also takes it over); recipients must still be
+    members (else left out, said in the run message); outside addresses only while the admin
+    setting `outside_emails` is on. Reports run each chart with `run_chart_data` (fresh, the
+    dashboard's default filters, `report_query` = the browser's `chartRequests` main query) →
+    CSV attachments (10 MB total) + a link (`VITA_PUBLIC_URL`). Alerts: big number / gauge charts
+    (first numeric cell) or SQL via `run_query` (first cell); email once on trigger, quiet while
+    triggered, optional back-to-normal email, `cooldown_minutes` after an email. "Send now"
+    (`POST /{id}/run`) runs in the request. Viewers list only schedules sent to them;
+    `/recipients?project_id=` (Editors) for the picker. Email: `mailer.py` (SMTP_* only from
+    .env; `get_mailer()` / `set_mailer()`); `/api/settings/email` (status, never the password)
+    and `/email/test` (admins). **Tests never send email**: conftest's autouse `mail` fixture
+    (FakeMailer: `.sent`, `.fail`) and smtplib refusing to connect. Activity: object
+    "schedule", actions created / changed / deleted / paused / resumed / sent ("Vita" for timed
+    sends). Frontend: `api/schedules.ts`, `schedules/ScheduleDialog.tsx` + pure
+    `scheduleForm.ts`, `pages/ReportsPage.tsx` (`/reports`, lazy; viewers see it too), "Schedule
+    report" on dashboards and charts, "Set alert" on big number / gauge charts, the email card
+    and "Allow sending to outside emails" on the Users page.
   - Projects (Part 14): `app/api/projects.py` (`/api/projects`: list with counts, create,
     rename, `DELETE ?confirm=<exact name>` deletes everything in it and drops its uploaded
     tables (after the commit) unless another project's dataset reads them;
@@ -596,7 +626,8 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     raced with a shorter `findBy` timeout.
 - `sampledb/init/` — seed SQL for the demo database (`sales` schema: customers, products,
   orders, order_items, view order_totals; ~2 years of orders, deterministic).
-- `docker-compose.yml` — `db` (Vita metadata), `sampledb` (demo data), `backend`, `frontend`.
+- `docker-compose.yml` — `db` (Vita metadata), `sampledb` (demo data), `backend`, `scheduler`
+  (reports and alerts), `mailpit` (dev mail catcher: SMTP 1025, inbox 8025), `frontend`.
   Every published port is bound to `127.0.0.1` only; keep it that way.
 - `docker-compose.prod.yml` — production (project name `vita-prod`, separate data): nginx
   (`frontend/Dockerfile.prod`, `frontend/nginx.conf`, proxies `/api`) on 127.0.0.1:8080,
@@ -737,6 +768,7 @@ docker compose exec frontend npm test            # frontend tests (Vitest)
 docker compose exec frontend npm run lint        # ESLint
 docker compose exec frontend npm run check:contrast   # token contrast (WCAG)
 docker compose -f docker-compose.prod.yml up -d --build   # production stack
+docker compose logs -f scheduler                  # reports and alerts (Mailpit inbox: 127.0.0.1:8025)
 ```
 After adding frontend dependencies: `docker compose up -d --build -V frontend`.
 No local Python is required; run Python tooling inside the `backend` container.

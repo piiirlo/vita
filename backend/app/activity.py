@@ -12,9 +12,19 @@ from sqlalchemy.orm import Session
 
 from app.models import ActivityEntry, User
 
-Action = Literal["created", "changed", "deleted", "shared", "revoked", "uploaded"]
+Action = Literal[
+    "created", "changed", "deleted", "shared", "revoked", "uploaded", "sent", "paused", "resumed"
+]
 ObjectType = Literal[
-    "project", "member", "connection", "saved_query", "dataset", "chart", "dashboard", "share"
+    "project",
+    "member",
+    "connection",
+    "saved_query",
+    "dataset",
+    "chart",
+    "dashboard",
+    "share",
+    "schedule",
 ]
 
 

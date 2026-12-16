@@ -3,6 +3,8 @@
 - `project_creation`: who may create projects, "admins" (default) or "everyone".
 - `public_links`: whether dashboard share links may be public (anyone with the link, no
   login). Off by default; turning it off disables existing public links at once.
+- `outside_emails` (Part 19): whether reports and alerts may go to addresses that aren't
+  Vita users. Off by default; turning it off leaves those addresses out of the next sends.
 """
 
 from typing import Any, Literal
@@ -13,7 +15,11 @@ from app.models import AppSetting
 
 ProjectCreation = Literal["admins", "everyone"]
 
-DEFAULTS: dict[str, Any] = {"project_creation": "admins", "public_links": False}
+DEFAULTS: dict[str, Any] = {
+    "project_creation": "admins",
+    "public_links": False,
+    "outside_emails": False,
+}
 
 
 def get_setting(db: Session, key: str) -> Any:

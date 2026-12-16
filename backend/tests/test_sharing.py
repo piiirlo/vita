@@ -30,11 +30,16 @@ def test_settings_defaults_and_who_changes_them(
     world: World, as_role: Callable[[str], TestClient]
 ) -> None:
     owner = as_role("owner")
-    assert _ok(owner.get("/api/settings")) == {"project_creation": "admins", "public_links": False}
+    assert _ok(owner.get("/api/settings")) == {
+        "project_creation": "admins",
+        "public_links": False,
+        "outside_emails": False,
+    }
     assert owner.put("/api/settings", json={"public_links": True}).status_code == 403
     assert owner.post("/api/projects", json={"name": "Mine"}).status_code == 403
     changed = _ok(world.admin.put("/api/settings", json={"project_creation": "everyone"}))
-    assert changed == {"project_creation": "everyone", "public_links": False}  # only that one
+    assert changed["project_creation"] == "everyone"
+    assert changed["public_links"] is False  # only that one
     assert owner.post("/api/projects", json={"name": "Mine"}).status_code == 201
     bad = world.admin.put("/api/settings", json={"project_creation": "nobody"})
     assert bad.status_code == 422

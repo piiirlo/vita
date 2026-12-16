@@ -686,3 +686,113 @@ a.folder-paper:hover {
   justify-content: space-between;
   gap: 10px 18px;
 }
+
+/* ---------- Part 19: reports and alerts ---------- */
+.schedules-intro,
+.schedule-what {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+.schedule-when,
+.schedule-recipients {
+  margin: 0 0 16px;
+  padding: 12px 14px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.schedule-when legend,
+.schedule-recipients legend {
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.schedule-recipients ul {
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.schedule-recipients small {
+  margin-left: 4px;
+}
+.weekday-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.weekday-picker button {
+  min-width: 46px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.weekday-picker button.on {
+  background: var(--inverse-bg);
+  color: var(--inverse-fg);
+  border-color: var(--inverse-bg);
+}
+.schedule-options {
+  align-items: center;
+  justify-content: space-between;
+}
+.schedule-options label:not(.checkbox) {
+  margin-bottom: 0;
+}
+.schedule-status-ok {
+  background: var(--success-bg);
+  color: var(--success);
+}
+.schedule-status-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.schedule-stopped,
+.schedule-failed {
+  color: var(--danger);
+}
+.schedule-stopped {
+  max-width: 260px;
+  margin-top: 4px;
+}
+.schedules-table .actions {
+  white-space: nowrap;
+}
+.schedule-history > td {
+  background: var(--surface-2);
+}
+.schedule-runs {
+  margin: 4px 0;
+}
+.settings-email {
+  align-items: flex-start;
+}
+.settings-email > div:first-child {
+  flex: 1 1 320px;
+}
+.settings-email-test {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.settings-email-test input {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}

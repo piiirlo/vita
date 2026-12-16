@@ -28,11 +28,11 @@ export function projectPath(path: string): string {
 export const projectHome = (id: number) => `/projects/${id}`;
 
 /** Which section of a project a path is in (for the rail and the breadcrumbs). */
-export type ProjectSection = "home" | "dashboards" | "charts" | "datasets" | "sql-lab" | "connections" | "other";
+export type ProjectSection = "home" | "dashboards" | "charts" | "datasets" | "sql-lab" | "connections" | "reports" | "other";
 
 export function sectionOf(inner: string): ProjectSection {
   if (inner === "/") return "home";
-  for (const section of ["dashboards", "charts", "datasets", "sql-lab", "connections"] as const) {
+  for (const section of ["dashboards", "charts", "datasets", "sql-lab", "connections", "reports"] as const) {
     if (matchPath({ path: `/${section}`, end: false }, inner)) return section;
   }
   return "other";

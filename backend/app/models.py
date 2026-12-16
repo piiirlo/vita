@@ -510,3 +510,81 @@ class ActivityEntry(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+# ---------- Part 19: scheduled reports and alerts ----------
+
+
+class Schedule(Base):
+    """A scheduled report (a dashboard or a chart, as CSV + a link) or an alert (a chart's
+    number or a SQL query's one number checked against a condition). Run by the scheduler
+    service (`app/schedules/`); `next_run_at` (UTC) is when it is due next.
+
+    It runs as `owner_id` (the last person who saved or resumed it, Part 18 rules): when
+    that person can no longer edit the project, it stops and `stopped_reason` says why."""
+
+    __tablename__ = "schedules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))  # report | alert
+    name: Mapped[str] = mapped_column(String(200))
+    # What it reads: a dashboard or a chart (reports), a chart or connection + SQL (alerts).
+    dashboard_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dashboards.id", ondelete="CASCADE"), index=True
+    )
+    chart_id: Mapped[int | None] = mapped_column(
+        ForeignKey("charts.id", ondelete="CASCADE"), index=True
+    )
+    connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("connections.id", ondelete="CASCADE"), index=True
+    )
+    sql: Mapped[str | None] = mapped_column(Text)
+    # Vita users (ids) and, when the admin allows it, outside addresses.
+    recipient_user_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    recipient_emails: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # When: frequency every (minutes, alerts) / daily / weekly / monthly, at a local time.
+    frequency: Mapped[str] = mapped_column(String(10))
+    every_minutes: Mapped[int | None]
+    time_of_day: Mapped[str] = mapped_column(String(5), default="08:00")  # HH:MM, local
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)  # 1 = Monday ... 7
+    day_of_month: Mapped[int | None]  # 1-31 (the last day in shorter months)
+    timezone: Mapped[str] = mapped_column(String(64))
+    # Reports: {"include_csv": bool}; alerts: condition, threshold, back_to_normal, cooldown.
+    options: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    is_paused: Mapped[bool] = mapped_column(default=False)
+    stopped_reason: Mapped[str | None] = mapped_column(String(500))
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Alerts: "normal" / "triggered", the last value checked, when it last emailed.
+    alert_state: Mapped[str] = mapped_column(String(10), default="normal")
+    last_value: Mapped[float | None]
+    last_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ScheduleRun(Base):
+    """One run of a schedule: sent / failed / checked (an alert check that sent nothing) /
+    running (claimed, not finished)."""
+
+    __tablename__ = "schedule_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    schedule_id: Mapped[int] = mapped_column(
+        ForeignKey("schedules.id", ondelete="CASCADE"), index=True
+    )
+    trigger: Mapped[str] = mapped_column(String(10))  # schedule | manual
+    status: Mapped[str] = mapped_column(String(10), default="running")
+    # What happened, in plain words ("Sent to 3 people", "above 100: 120", the error).
+    message: Mapped[str | None] = mapped_column(String(1000))
+    value: Mapped[float | None]
+    recipients: Mapped[int] = mapped_column(default=0)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

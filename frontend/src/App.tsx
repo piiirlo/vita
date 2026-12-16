@@ -37,6 +37,7 @@ const DashboardPage = lazy(() => import("./pages/DashboardPage.tsx"));
 // The dataset editor's preview grid (TanStack Table + Virtual) is only needed there.
 const DatasetEditPage = lazy(() => import("./pages/DatasetEditPage.tsx"));
 const UploadPage = lazy(() => import("./pages/UploadPage.tsx"));
+const ReportsPage = lazy(() => import("./pages/ReportsPage.tsx"));
 const SetupPage = lazy(() => import("./pages/SetupPage.tsx"));
 
 const lazyPage = (page: ReactNode, what: string) => (
@@ -114,6 +115,7 @@ function pageRoutes(prefix: string) {
       <Route path={`${prefix}/connections/new`} element={<ConnectionFormPage />} />
       <Route path={`${prefix}/connections/:id/edit`} element={<ConnectionFormPage />} />
       <Route path={`${prefix}/connections/:id/browse`} element={<BrowsePage />} />
+      <Route path={`${prefix}/reports`} element={lazyPage(<ReportsPage />, "reports")} />
     </>
   );
 }

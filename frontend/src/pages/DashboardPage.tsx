@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpToLine, Plus, RefreshCw, Share2, Type } from "lucide-react";
+import { ArrowUpToLine, Mail, Plus, RefreshCw, Share2, Type } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
   getCurrentProject,
@@ -16,6 +16,7 @@ import {
 import UnsavedChangesDialog from "../components/UnsavedChangesDialog.tsx";
 import { useUnsavedChanges } from "../components/useUnsavedChanges.ts";
 import ShareDialog from "../dashboards/ShareDialog.tsx";
+import ScheduleDialog from "../schedules/ScheduleDialog.tsx";
 import { CACHE_TTLS } from "../charts/load.ts";
 import { Button } from "../components/ui/button.tsx";
 import { TitleText } from "../shell/PageHeader.tsx";
@@ -86,6 +87,7 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
   const [filterDialog, setFilterDialog] = useState<{ def: DashboardFilterDef | null } | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(() => Date.now());
 
@@ -423,6 +425,13 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
   return (
     <div className="dashboard-page">
       {sharing && <ShareDialog dashboardId={dashboard.id} onClose={() => setSharing(false)} />}
+      {scheduling && (
+        <ScheduleDialog
+          kind="report"
+          target={{ type: "dashboard", id: dashboard.id, name: dashboard.name, projectId: dashboard.project_id ?? getCurrentProject() ?? 0 }}
+          onClose={() => setScheduling(false)}
+        />
+      )}
       <header className="dash-header">
         <div className="dash-heading">
           {!editing && <span className="dash-greeting">{greeting}</span>}
@@ -489,6 +498,11 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
               {canEdit && (
                 <Button onClick={() => setSharing(true)}>
                   <Share2 size={15} aria-hidden /> Share
+                </Button>
+              )}
+              {canEdit && (
+                <Button onClick={() => setScheduling(true)} title="Email this dashboard's data on a schedule">
+                  <Mail size={15} aria-hidden /> Schedule report
                 </Button>
               )}
               {canEdit && <Button onClick={edit}>Edit</Button>}

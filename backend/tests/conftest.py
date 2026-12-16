@@ -64,7 +64,7 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
     with test_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE app_settings, activity_log, dashboard_shares, projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
+                "TRUNCATE schedule_runs, schedules, app_settings, activity_log, dashboard_shares, projects, project_members, uploads, chart_cache, running_queries, login_failures, sessions, users, dashboard_charts, dashboards, charts, dataset_metrics, dataset_columns, datasets, saved_queries, query_history, connections RESTART IDENTITY"
             )
         )
     return sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
@@ -185,3 +185,46 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 def pytest_terminal_summary(terminalreporter: Any) -> None:
     for message in db_guard.violations:
         terminalreporter.write_line(f"DATABASE GUARD: {message}", red=True)
+
+
+# ---------- email (Part 19): tests never send real email ----------
+
+
+class FakeMailer:
+    """Keeps what would be sent. Set `fail` to a message to make sending fail."""
+
+    def __init__(self) -> None:
+        self.sent: list[Any] = []
+        self.fail: str | None = None
+
+    def send(self, email: Any) -> None:
+        from app.schedules.mailer import MailError
+
+        if self.fail:
+            raise MailError(self.fail)
+        self.sent.append(email)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def no_real_smtp() -> Iterator[None]:
+    """Even the real mailer can't reach a server: smtplib refuses to connect in tests."""
+    import smtplib
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("A test tried to reach a real SMTP server")
+
+    originals = smtplib.SMTP, smtplib.SMTP_SSL
+    smtplib.SMTP = refuse  # type: ignore[misc,assignment]
+    smtplib.SMTP_SSL = refuse  # type: ignore[misc,assignment]
+    yield
+    smtplib.SMTP, smtplib.SMTP_SSL = originals  # type: ignore[misc]
+
+
+@pytest.fixture(autouse=True)
+def mail() -> Iterator[FakeMailer]:
+    from app.schedules import mailer
+
+    fake = FakeMailer()
+    previous = mailer.set_mailer(fake)
+    yield fake
+    mailer.set_mailer(previous)

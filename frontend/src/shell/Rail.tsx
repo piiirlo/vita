@@ -15,6 +15,7 @@ import {
   SunMoon,
   UserRound,
   Users,
+  Mail,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
@@ -52,6 +53,7 @@ const NAV = [
   { to: "/charts", label: "Charts", icon: ChartLine },
   { to: "/datasets", label: "Datasets", icon: Database },
   { to: "/connections", label: "Connections", icon: Network },
+  { to: "/reports", label: "Reports & alerts", icon: Mail },
 ] as const;
 
 const PHONE_QUERY = "(max-width: 767px)";
@@ -96,7 +98,7 @@ export default function Rail({ username, isAdmin = false }: { username: string; 
   const role = useRole();
   const nav = home
     ? []
-    : NAV.filter((item) => role !== "viewer" || item.to === "/dashboards").map((item) => ({
+    : NAV.filter((item) => role !== "viewer" || item.to === "/dashboards" || item.to === "/reports").map((item) => ({
         ...item,
         // In a project, "Dashboards" is the project page (its dashboards and data).
         href: project && item.to === "/dashboards" ? base : base + item.to,

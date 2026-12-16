@@ -14,6 +14,7 @@ from app.api import (
     projects,
     query,
     saved_queries,
+    schedules,
     shares,
     uploads,
     users,
@@ -73,5 +74,6 @@ app.include_router(
 app.include_router(users.router, prefix="/api/users", tags=["users"], dependencies=login_required)
 app.include_router(settings_api.router, dependencies=login_required)
 app.include_router(shares.router, prefix="/api/dashboards", dependencies=login_required)
+app.include_router(schedules.router, dependencies=login_required)
 # Share links check on their own: public links work without a login (app/api/shares.py).
 app.include_router(shares.public_router)

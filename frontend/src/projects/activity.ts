@@ -10,6 +10,7 @@ const NOUNS: Record<ActivityEntry["object_type"], string> = {
   chart: "chart",
   dashboard: "dashboard",
   share: "link",
+  schedule: "schedule",
 };
 
 const VERBS: Record<ActivityEntry["action"], string> = {
@@ -19,6 +20,9 @@ const VERBS: Record<ActivityEntry["action"], string> = {
   shared: "shared",
   revoked: "turned off a link to",
   uploaded: "uploaded into",
+  sent: "sent",
+  paused: "paused",
+  resumed: "resumed",
 };
 
 const MEMBER_VERBS: Partial<Record<ActivityEntry["action"], string>> = {
