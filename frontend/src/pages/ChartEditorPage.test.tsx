@@ -474,7 +474,8 @@ describe("Chart editor", () => {
       fireEvent.click(checkbox("Compare with the previous period"));
       const change = await screen.findByTestId("big-number-change");
       expect(change).toHaveTextContent("+10.0%");
-      expect(change).toHaveTextContent("vs previous period ($4,000.00)");
+      // The change says what it compares to (Part 20): here not a whole month, so the dates.
+      expect(change).toHaveTextContent("vs Sep 10, 2026 – Oct 10, 2026 ($4,000.00)");
       expect(change).toHaveAttribute("title", expect.stringContaining("Sep 10, 2026 – Oct 10, 2026"));
       expect(requests.at(-1)!.query.time).toMatchObject({ range: { kind: "custom", start: "2026-09-10", end: "2026-10-10" } });
 

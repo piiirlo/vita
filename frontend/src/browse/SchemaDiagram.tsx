@@ -16,6 +16,7 @@ import {
   type EdgeLine,
 } from "./diagramLayout.ts";
 import { projectPath } from "../projects/paths.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 type Props = { connectionId: number; dbType: DbType; schema: string };
 type View = { x: number; y: number; scale: number };
@@ -130,11 +131,7 @@ export default function SchemaDiagram({ connectionId, dbType, schema }: Props) {
   if (error) return <ErrorAlert>{error}</ErrorAlert>;
   if (!diagram || !layout) {
     return (
-      <div className="diagram diagram-loading" role="status" aria-label="Loading diagram">
-        <span className="skeleton" />
-        <span className="skeleton" />
-        <span className="skeleton" />
-      </div>
+      <GrowLoader label="Loading the diagram" className="diagram diagram-loading" />
     );
   }
   if (diagram.tables.length === 0) return <p className="muted pad">No tables in {schema}.</p>;

@@ -22,7 +22,7 @@ export function AlertDialog({ title, children, confirmLabel, cancelLabel = "Canc
       <AlertDialogPrimitive.Portal>
         <AlertDialogPrimitive.Overlay className={dialogOverlayClass} />
         <AlertDialogPrimitive.Content aria-describedby={undefined} className={dialogContentClass}>
-          <AlertDialogPrimitive.Title className="m-0 mb-3 border-0 p-0 font-display text-xl font-bold normal-case tracking-[-0.015em] text-text">
+          <AlertDialogPrimitive.Title className="m-0 mb-3 border-0 p-0 font-display text-xl font-medium normal-case tracking-normal text-text">
             {title}
           </AlertDialogPrimitive.Title>
           <div className="text-sm leading-relaxed text-text-2 [&_p]:my-1">{children}</div>

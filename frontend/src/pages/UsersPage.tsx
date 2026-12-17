@@ -19,7 +19,7 @@ import { toast } from "../components/toast.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Modal, ModalActions } from "../components/ui/dialog.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import { errorText } from "../datasets/format.ts";
 import PageHeader from "../shell/PageHeader.tsx";
@@ -83,7 +83,7 @@ export default function UsersPage() {
       />
       <SettingsCard />
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!users && !error && <SkeletonLines lines={4} label="Loading users…" className="max-w-xl" />}
+      {!users && !error && <GrowLoader label="Loading users…" className="max-w-xl" />}
       {users && (
         <div className="card">
           <table className="users-table">

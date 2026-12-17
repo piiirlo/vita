@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { ChartLine, SearchX } from "lucide-react";
 import { Link } from "react-router";
 import { deleteChart, listCharts, type SavedChart } from "../api.ts";
 import { vizLabel } from "../charts/vizTypes.ts";
@@ -73,11 +72,10 @@ export default function ChartsPage() {
 
       {charts?.length === 0 &&
         (search.trim() ? (
-          <EmptyState icon={SearchX} title={`No charts match “${search.trim()}”`}>Try a different word.</EmptyState>
+          <EmptyState title={`No charts match “${search.trim()}”`}>Try a different word.</EmptyState>
         ) : (
           <EmptyState
-            icon={ChartLine}
-            title="No charts yet"
+            title="Make your first chart"
             action={
               <Button asChild variant="primary">
                 <Link to={projectPath("/charts/new")}>New chart</Link>

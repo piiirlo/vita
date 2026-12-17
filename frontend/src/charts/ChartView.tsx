@@ -10,11 +10,11 @@ import { changeRatio, hasTimeAxis, metricFormatter, type Coverage } from "./disp
 import { kpiStyle, lollipopBars } from "./kpi.ts";
 import EChart, { type EChartClick } from "./EChart.tsx";
 import { crossSelection, timeSelection, type OnCrossSelect } from "./crossSelect.ts";
-import { seriesColors } from "./echartsTheme.ts";
+import { chartPalette } from "./echartsTheme.ts";
 import EmptyRange from "./EmptyRange.tsx";
 import { hasTimeRange } from "./emptyRange.ts";
 import { useTimeExtent } from "./extentCache.ts";
-import { categoryLabel, formatBucket, toNumber } from "./format.ts";
+import { categoryLabel, comparedTo, toNumber } from "./format.ts";
 import { metricLabel, metricName, PIE_MAX_READABLE, type ChartState } from "./model.ts";
 import { funnelOption, gaugeOption, gaugeTargetText, nonAdditive, treemapOption } from "./moreCharts.ts";
 import { cartesianLayout, pieOption, pieSlices, sparklineOption, type DrawContext, type DrawToken } from "./options.ts";
@@ -22,6 +22,7 @@ import PivotTable from "./PivotTable.tsx";
 import TableChart from "./TableChart.tsx";
 import { isGrain, splitDim } from "./dimensions.ts";
 import { heatmapOption, histogramBins, histogramOption, scatterOption } from "./distribution.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 // The world map (and its GeoJSON) load only when a map is drawn.
 const WorldMapView = lazy(() => import("./geo/WorldMapView.tsx"));
@@ -77,11 +78,12 @@ function useWidth(): [RefObject<HTMLDivElement | null>, number] {
 }
 
 /** Real colors for the canvas, re-read when the theme changes. */
-function useDrawColors(): Pick<DrawContext, "colors" | "labelColor" | "tokens"> {
+function useDrawColors(): Pick<DrawContext, "colors" | "labelColor" | "tokens" | "palette"> {
   const { resolved } = useTheme();
   return useMemo(
     () => ({
-      colors: seriesColors(),
+      palette: chartPalette(),
+      colors: chartPalette().categorical,
       labelColor: cssVar("--text-muted"),
       tokens: Object.fromEntries(
         (
@@ -91,14 +93,13 @@ function useDrawColors(): Pick<DrawContext, "colors" | "labelColor" | "tokens"> 
             ["border", "--border-strong"],
             ["band", "--hover"],
             ["danger", "--danger"],
-            ["warning", "--series-4"], // amber: a warning band
+            ["warning", "--warning-text"], // a warning band (status colors are never series)
             ["success", "--success"],
             ["accent", "--accent"],
             ["surface", "--surface"],
             ["sunken", "--surface-sunken"],
             ["tint", "--heat-2"],
             ["data", "--data"],
-            ["scaleLow", "--scale-low"],
           ] as [DrawToken, string][]
         ).map(([k, v]) => [k, cssVar(v)]),
       ),
@@ -123,7 +124,10 @@ export default function ChartView({
 }: Props) {
   const { vizType, query } = state;
   const [boxRef, width] = useWidth();
-  const drawColors = useDrawColors();
+  const themeColors = useDrawColors();
+  // Colors follow values inside a scope: the dataset and what makes the series (charts/palette.ts).
+  const colorScope = `${dataset?.id ?? query.dataset_id}|${query.series ?? (CARTESIAN.has(vizType) ? "metrics" : (query.dimensions[0] ?? "metrics"))}`;
+  const drawColors = useMemo(() => ({ ...themeColors, colorScope }), [themeColors, colorScope]);
   // Incomplete first / last periods need to know where the data is.
   const timeColumn = query.time?.column ?? null;
   const needsExtent = (CARTESIAN.has(vizType) && hasTimeAxis(state)) || (vizType === "big_number" && trend !== null);
@@ -166,7 +170,7 @@ export default function ChartView({
     [state, result, dataset, drawColors, width, coverage, vizType],
   );
 
-  // Legend chips (Ignara's): several series and a legend on top; a chip hides / shows one.
+  // Legend chips: several series and a legend on top; a chip hides / shows one.
   const [hidden, setHidden] = useState<string[]>([]);
   const chips = useMemo(() => (layout && (state.display.legend ?? "top") === "top" ? legendChips(layout.option) : []), [layout, state.display.legend]);
   const chipLegend = chips.length > 1;
@@ -205,7 +209,7 @@ export default function ChartView({
     body = <HistogramView state={state} result={result} dataset={dataset} drawColors={drawColors} />;
   } else if (vizType === "world_map") {
     body = (
-      <Suspense fallback={<div className="skeleton map-skeleton" role="status" aria-label="Loading the map" />}>
+      <Suspense fallback={<GrowLoader size="sm" label="Loading the map" className="map-skeleton" />}>
         <WorldMapView state={state} result={result} dataset={dataset} drawColors={drawColors} showHints={showHints} onSelect={onSelect} />
       </Suspense>
     );
@@ -307,7 +311,7 @@ function BigNumber({
   previous: ChartDataResult | null;
   dataset: Dataset | null;
   coverage: Coverage;
-  drawColors: Pick<DrawContext, "colors" | "labelColor">;
+  drawColors: Pick<DrawContext, "colors" | "labelColor" | "palette" | "colorScope">;
 }) {
   const { display, query } = state;
   const metric = query.metrics[0];
@@ -346,7 +350,7 @@ function BigNumber({
       </div>
     );
 
-  // Ignara's KPI card: the value (left-aligned unless a position was picked), then a foot with
+  // Vita's KPI card: the value (left-aligned unless a position was picked), then a foot with
   // the delta chip and a quiet line, the sparkline bottom-right; the hero card adds a bar.
   const n = toNumber(value);
   const target = style === "hero" ? (display.kpi_target ?? null) : null;
@@ -401,7 +405,7 @@ function bigNumberClass(display: ChartState["display"]): string {
 
 const CHART_NAMES: Partial<Record<ChartState["vizType"], string>> = { bar: "Bar chart", line: "Line chart", area: "Area chart", combo: "Combo chart" };
 
-type DrawColors = Pick<DrawContext, "colors" | "labelColor" | "tokens">;
+type DrawColors = Pick<DrawContext, "colors" | "labelColor" | "tokens" | "palette" | "colorScope">;
 
 function TreemapView({
   state,
@@ -525,7 +529,7 @@ function GaugeView({ state, result, dataset, drawColors }: { state: ChartState; 
   const n = toNumber(value);
   const goal = state.display.gauge_target ?? null;
   const max = (option.series as { max?: number }[] | undefined)?.[0]?.max ?? null;
-  // Ignara's target card: the dial, then the numbers that matter beside it.
+  // Vita's target card: the dial, then the numbers that matter beside it.
   const stats: [string, string][] =
     goal !== null && n !== null
       ? [
@@ -590,14 +594,11 @@ function EmptyBigNumber({ state, dataset, message }: { state: ChartState; datase
   );
 }
 
-/** "▲ +12.3% vs previous period" (arrow and sign, so it isn't color alone). */
+/** "▲ +12.3% vs Nov 2026" (arrow and sign, so it isn't color alone). */
 function Comparison({ value, previous, format }: { value: unknown; previous: ChartDataResult; format(v: unknown): string }) {
   const before = previous.rows[0]?.[0];
   const change = changeRatio(value, before);
-  const period =
-    previous.range_start && previous.range_end
-      ? `${formatBucket(previous.range_start, "day")} – ${formatBucket(previous.range_end, "day")}`
-      : "the previous period";
+  const period = comparedTo(previous.range_start, previous.range_end);
   if (change === null) {
     return (
       <div className="big-number-change" data-testid="big-number-change" title={`Previous period: ${period}`}>
@@ -615,7 +616,9 @@ function Comparison({ value, previous, format }: { value: unknown; previous: Cha
     >
       {direction === "up" ? <ArrowUp size={14} aria-hidden /> : direction === "down" ? <ArrowDown size={14} aria-hidden /> : null}
       <strong>{pct}</strong>
-      <span className="big-number-change-label">vs previous period ({format(before)})</span>
+      <span className="big-number-change-label">
+        vs {period} ({format(before)})
+      </span>
     </div>
   );
 }
@@ -653,7 +656,7 @@ function PieView({
   result: ChartDataResult;
   total: ChartDataResult | null;
   dataset: Dataset | null;
-  drawColors: Pick<DrawContext, "colors" | "labelColor">;
+  drawColors: Pick<DrawContext, "colors" | "labelColor" | "palette" | "colorScope">;
   showHints: boolean;
   onSelect?: OnCrossSelect;
 }) {

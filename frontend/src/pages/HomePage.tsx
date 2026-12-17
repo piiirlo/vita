@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { createProject, getSettings, listProjects, type Project } from "../api.ts";
 import { useIsAdmin } from "../projects/roles.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import { errorText } from "../datasets/format.ts";
 import NameDialog from "../projects/NameDialog.tsx";
@@ -79,7 +79,7 @@ export default function HomePage() {
       </header>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!projects && !error && <SkeletonLines lines={3} label="Loading projects…" className="max-w-xl" />}
+      {!projects && !error && <GrowLoader label="Loading projects…" className="max-w-xl" />}
       {projects && (
         <section className="folders" aria-label="Projects">
           {projects.map((p) => (

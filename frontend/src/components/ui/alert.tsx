@@ -15,7 +15,7 @@ export function ErrorAlert({ children, className, title = "Error" }: { children:
     >
       <CircleAlert size={18} className="mt-px shrink-0 text-danger" aria-hidden />
       <div className="min-w-0 whitespace-pre-wrap">
-        <strong className="font-bold text-danger">{title}: </strong>
+        <strong className="font-semibold text-danger">{title}: </strong>
         {children}
       </div>
     </div>

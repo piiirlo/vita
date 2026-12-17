@@ -6,7 +6,7 @@ import ForcePasswordChange from "./auth/ForcePasswordChange.tsx";
 import ErrorBoundary from "./components/ErrorBoundary.tsx";
 import Toaster from "./components/Toaster.tsx";
 import SharedDashboardPage from "./pages/SharedDashboardPage.tsx";
-import { SkeletonLines } from "./components/ui/skeleton.tsx";
+import GrowLoader from "./components/GrowLoader.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import BrowsePage from "./pages/BrowsePage.tsx";
 import ChartsPage from "./pages/ChartsPage.tsx";
@@ -24,7 +24,7 @@ import UsersPage from "./pages/UsersPage.tsx";
 import { innerPath, projectIdOf } from "./projects/paths.ts";
 import ProjectProvider from "./projects/ProjectProvider.tsx";
 import { PageReveal } from "./motion/PageReveal.tsx";
-import { enableMagnetic, playIntro, press } from "./motion/ignara.ts";
+import { enableMagnetic, playIntro, press } from "./motion/vita.ts";
 import { enableOverlayMotion } from "./motion/overlays.ts";
 import CommandPaletteHost from "./shell/CommandPaletteHost.tsx";
 import Rail from "./shell/Rail.tsx";
@@ -42,7 +42,7 @@ const RenderPage = lazy(() => import("./pages/RenderPage.tsx"));
 const SetupPage = lazy(() => import("./pages/SetupPage.tsx"));
 
 const lazyPage = (page: ReactNode, what: string) => (
-  <Suspense fallback={<SkeletonLines lines={4} label={`Loading ${what}…`} className="page-pad max-w-xl" />}>{page}</Suspense>
+  <Suspense fallback={<GrowLoader label={`Loading ${what}…`} className="page-pad max-w-xl" />}>{page}</Suspense>
 );
 
 /** Login gate: everything except /login needs a logged-in user. */
@@ -141,17 +141,17 @@ function Shell({ user }: { user: CurrentUser }) {
   const dashboard = /^\/dashboards\/\d+/.test(inner);
   const shell = useRef<HTMLDivElement>(null);
 
-  // Ignara's first paint: the sidebar, the page header and the page come in once.
+  // Vita's first paint: the sidebar, the page header and the page come in once.
   useLayoutEffect(() => {
     if (shell.current) playIntro(shell.current);
   }, []);
 
-  // Important buttons lean toward the pointer (Ignara's magnetic buttons).
+  // Important buttons lean toward the pointer (magnetic buttons).
   useEffect(() => enableMagnetic(), []);
   // Dialogs, menus, the palette and toasts spring open (motion/overlays.ts).
   useEffect(() => enableOverlayMotion(), []);
 
-  // Buttons spring back when pressed (Ignara's press: 97% for wide buttons, 70% for icons).
+  // Buttons spring back when pressed (press: 97% for wide buttons, 70% for icons).
   useEffect(() => {
     const el = shell.current;
     if (!el) return;
@@ -172,7 +172,7 @@ function Shell({ user }: { user: CurrentUser }) {
           <main className={fullScreen ? `page-full${chartEditor ? " page-chart" : ""}` : dashboard ? "page-wide" : "page"}>
             <TopBar />
             {/* Keyed by path: a crash on one page doesn't stick when navigating away, and each
-                page's cards, rows and tiles enter the way Ignara's do (motion/PageReveal). */}
+                page's cards, rows and tiles enter with the house motion (motion/PageReveal). */}
             <ErrorBoundary key={path}>
               <PageReveal key={path} className="page-transition">
                 <Routes>

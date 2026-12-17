@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { LayoutDashboard, SearchX } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   createDashboard,
@@ -101,11 +100,10 @@ export default function DashboardsPage() {
 
       {dashboards?.length === 0 &&
         (search.trim() ? (
-          <EmptyState icon={SearchX} title={`No dashboards match “${search.trim()}”`}>Try a different word.</EmptyState>
+          <EmptyState title={`No dashboards match “${search.trim()}”`}>Try a different word.</EmptyState>
         ) : (
           <EmptyState
-            icon={LayoutDashboard}
-            title="No dashboards yet"
+            title="No dashboards in this project"
             action={
               canEdit ? (
                 <Button variant="primary" onClick={() => setCreating(true)}>
@@ -114,7 +112,7 @@ export default function DashboardsPage() {
               ) : undefined
             }
           >
-            Put your charts side by side on a grid.
+            Pick a dataset and add your first chart.
           </EmptyState>
         ))}
 

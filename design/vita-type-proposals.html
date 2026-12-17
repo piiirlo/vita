@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vita · Type proposals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600&family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --page:#f7f4ee; --card:#fdfbf7; --raised:#efe9df;
+  --ink:#1f1b16; --ink2:#5e554a; --muted:#7b7266;
+  --line:rgba(31,27,22,.08);
+  --bar:#e2dacd; --grid:rgba(31,27,22,.06);
+  --clay:#D85A30; --clay-ink:#B84A22; --clay1:#F0997B; --clay3:#993C1D;
+  --good:#16794a; --bad:#c22f2a;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+[data-mode="dark"]{
+  --page:#161513; --card:#1c1a18; --raised:#262421;
+  --ink:#efe9de; --ink2:#aaa398; --muted:#8a847a;
+  --line:rgba(239,233,222,.08);
+  --bar:#34302b; --grid:rgba(239,233,222,.06);
+  --clay-ink:#F0997B;
+  --good:#4cc38a; --bad:#e5484d;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--page);color:var(--ink);font:400 15px/1.6 Urbanist,system-ui,sans-serif;-webkit-font-smoothing:antialiased;transition:background-color .3s var(--ease),color .3s var(--ease)}
+a{color:inherit}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+
+.top{border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:32px;height:64px}
+.top nav{display:flex;gap:24px;flex:1}
+.top nav a{font-size:14px;color:var(--ink2);text-decoration:none;transition:color .15s var(--ease)}
+.top nav a:hover{color:var(--ink)}
+.mode{font:500 14px Urbanist,sans-serif;color:var(--ink2);background:none;border:1px solid var(--line);border-radius:8px;height:32px;padding:0 12px;cursor:pointer;transition:color .15s var(--ease),background-color .15s var(--ease)}
+.mode:hover{color:var(--ink);background:var(--raised)}
+
+.hero{display:grid;grid-template-columns:1.4fr 1fr;gap:64px;align-items:end;padding:96px 0 64px}
+.hero h1{font:500 56px/1.04 Urbanist,sans-serif;letter-spacing:-.03em}
+.hero p{font-size:18px;line-height:1.6;color:var(--ink2);max-width:36rem;margin-top:24px}
+.pick{border-top:1px solid var(--ink);padding-top:16px}
+.pick .k{font-size:13px;color:var(--muted)}
+.pick .v{font:500 28px/1.2 Urbanist,sans-serif;letter-spacing:-.01em;margin-top:4px}
+.pick dl{display:grid;grid-template-columns:96px 1fr;gap:8px 16px;margin-top:20px;font-size:14px}
+.pick dt{color:var(--muted)}
+.pick dd{color:var(--ink)}
+
+.opt{padding:64px 0;border-top:1px solid var(--line)}
+.opt-head{display:grid;grid-template-columns:1fr 1fr;gap:64px;margin-bottom:32px}
+.opt-head h2{font:500 32px/1.15 Urbanist,sans-serif;letter-spacing:-.02em}
+.opt-head .fam{font-size:14px;color:var(--muted);margin-top:8px}
+.opt-head .note{font-size:15px;line-height:1.65;color:var(--ink2)}
+.opt-head .rec{color:var(--clay-ink);font-weight:500}
+
+.spec{--d:Urbanist;--u:Urbanist;display:grid;grid-template-columns:repeat(6,1fr);gap:16px;font-family:var(--u),sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.kpi{grid-column:span 2}
+.kpi .l{font-size:13px;color:var(--ink2)}
+.kpi .v{font:500 32px/1 var(--d),sans-serif;letter-spacing:-.02em;margin-top:12px;font-variant-numeric:tabular-nums}
+.kpi .c{font-size:13px;color:var(--muted);margin-top:12px;font-variant-numeric:tabular-nums}
+.kpi .c b{font-weight:500;color:var(--good)}
+.kpi .c b.down{color:var(--bad)}
+.main{grid-column:span 4}
+.side{grid-column:span 2}
+.ttl{font:500 18px/1.3 var(--d),sans-serif;letter-spacing:-.005em}
+.sub{font-size:13px;color:var(--muted);margin-top:4px}
+.plot{position:relative;margin-top:24px;height:240px;display:grid;grid-template-columns:48px 1fr;grid-template-rows:1fr 24px}
+.yax{display:flex;flex-direction:column;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;padding-right:8px;text-align:right;transform:translateY(-8px)}
+.area{position:relative;border-bottom:1px solid var(--line);background-image:linear-gradient(var(--grid) 1px,transparent 1px);background-size:100% 33.33%}
+.bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:8px;padding:0 4px}
+.bars span{flex:1;background:var(--bar);border-radius:4px 4px 0 0}
+.bars span.now{background:var(--clay)}
+.tip{position:absolute;right:0;font-size:12px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.xax{grid-column:2;display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:8px 4px 0}
+.actions{display:flex;gap:8px;margin-top:24px}
+.btn{font:500 14px var(--u),sans-serif;height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--raised);color:var(--ink);cursor:pointer;transition:background-color .15s var(--ease),transform .12s var(--ease)}
+.btn:active{transform:scale(.98)}
+.btn.p{background:#B84A22;border-color:#B84A22;color:#fff}
+.btn.p:hover{background:#a3401c}
+table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14px}
+th{font-size:12px;font-weight:400;color:var(--muted);text-align:left;padding:0 0 8px;border-bottom:1px solid var(--line)}
+td{height:40px;border-bottom:1px solid var(--line)}
+th.n,td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.check{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.check .l{font-size:12px;color:var(--muted)}
+.check .g{font:400 24px/1.3 var(--u),sans-serif;margin-top:4px;font-variant-numeric:tabular-nums}
+.mail{grid-column:span 4;display:grid;grid-template-columns:auto 1fr;gap:24px;align-items:start}
+.mail .mark{display:flex;align-items:flex-end;gap:3px;height:28px;margin-top:4px}
+.mail .mark span{width:6px;border-radius:3px}
+.mail h3{font:500 28px/1.1 var(--d),sans-serif;letter-spacing:-.02em}
+.mail .meta{font-size:13px;color:var(--muted);margin-top:4px}
+.mail .body{font-size:15px;line-height:1.65;margin-top:16px;color:var(--ink)}
+.mail .foot{font-size:12px;color:var(--muted);margin-top:16px}
+.code{grid-column:span 2}
+.code pre{margin-top:16px;background:var(--raised);border-radius:8px;padding:16px;font:400 13px/1.7 'JetBrains Mono',monospace;overflow:auto;color:var(--ink)}
+.code pre b{font-weight:500;color:var(--clay-ink)}
+.code .sub{margin-top:12px}
+.empty{grid-column:span 3;display:flex;gap:24px;align-items:center}
+.empty .ic{display:flex;align-items:flex-end;gap:4px;height:40px;flex:none}
+.empty .ic span{width:8px;border-radius:4px;background:var(--bar)}
+.empty h4{font:500 18px/1.3 var(--d),sans-serif}
+.empty p{font-size:14px;color:var(--ink2);margin-top:4px}
+.empty .btn{margin-top:12px}
+.load{grid-column:span 3;display:flex;gap:24px;align-items:center}
+.ld{display:flex;align-items:flex-end;gap:4px;height:40px;flex:none}
+.ld span{width:8px;border-radius:4px}
+.s1{background:var(--clay1);--h:13px}.s2{background:var(--clay);--h:25px}.s3{background:var(--clay3);--h:40px}
+.ld span,.mail .mark span{height:var(--h)}
+.mail .mark .s1{--h:9px}.mail .mark .s2{--h:17px}.mail .mark .s3{--h:28px}
+@media (prefers-reduced-motion:no-preference){
+  .ld span{animation:grow 1.8s var(--ease) infinite}
+  .ld .s2{animation-delay:.15s}.ld .s3{animation-delay:.3s}
+  @keyframes grow{0%,100%{transform:scaleY(.25)}45%,70%{transform:scaleY(1)}}
+  .ld span{transform-origin:bottom}
+}
+
+.scale{padding:64px 0;border-top:1px solid var(--line)}
+.scale h2{font:500 32px/1.15 Urbanist,sans-serif;letter-spacing:-.02em}
+.scale > .wrap > p{color:var(--ink2);margin-top:8px;max-width:36rem}
+.row{display:grid;grid-template-columns:140px 1fr 200px;align-items:baseline;gap:24px;padding:20px 0;border-bottom:1px solid var(--line)}
+.row .k{font-size:13px;color:var(--muted)}
+.row .s{font:400 12px 'JetBrains Mono',monospace;color:var(--muted);text-align:right}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:0 64px;margin-top:48px}
+.rules div{padding:20px 0;border-top:1px solid var(--line)}
+.rules h4{font:500 16px Urbanist,sans-serif}
+.rules p{color:var(--ink2);margin-top:4px;font-size:15px}
+footer{padding:48px 0 96px;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
+
+@media (max-width:960px){
+  .hero,.opt-head,.rules{grid-template-columns:1fr;gap:32px}
+  .hero h1{font-size:40px}
+  .spec{grid-template-columns:1fr}
+  .spec > *{grid-column:1/-1 !important}
+  .mail{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr}
+  .row .s{text-align:left}
+  .top nav{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <svg width="84" height="26" viewBox="0 0 296 90" role="img" aria-label="Vita">
+      <g fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12 L45 78 L70 12" stroke="currentColor"/>
+        <path d="M95 62 L95 78" stroke="#F0997B"/>
+        <path d="M112 44 L112 78" stroke="#D85A30"/>
+        <path d="M129 12 L129 78" stroke="#993C1D"/>
+        <path d="M150 12 L200 12 M175 12 L175 78" stroke="currentColor"/>
+        <path d="M222 78 L249 12 L276 78" stroke="currentColor"/>
+      </g>
+      <circle cx="249" cy="61" r="6.5" fill="#D85A30"/>
+    </svg>
+    <nav>
+      <a href="#o1">A</a><a href="#o2">B</a><a href="#o3">C</a><a href="#o4">D</a><a href="#o5">E</a><a href="#scale">Type scale</a>
+    </nav>
+    <button class="mode" id="mode">Dark</button>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <div>
+      <h1>Urbanist stays. It gets a partner for the small print.</h1>
+      <p>Five ways to set Vita, each on the same screen: three figures, a monthly chart, a regional table, a report email and SQL. Judge them on the table and the axis labels, not the headline. That's where people spend their day.</p>
+    </div>
+    <div class="pick">
+      <div class="k">Recommended</div>
+      <div class="v">B, Urbanist with Inter</div>
+      <dl>
+        <dt>Display</dt><dd>Urbanist 500</dd>
+        <dt>Interface</dt><dd>Inter 400 and 500</dd>
+        <dt>Code</dt><dd>JetBrains Mono</dd>
+      </dl>
+    </div>
+  </section>
+
+  <div id="options"></div>
+
+  <section class="scale" id="scale">
+    <div class="wrap">
+      <h2>Type scale for B</h2>
+      <p>Two families, two weights. Hierarchy comes from size and color, not from heavier type.</p>
+      <div style="margin-top:32px">
+        <div class="row"><span class="k">Page title</span><span style="font:500 36px/1.1 Urbanist;letter-spacing:-.02em">Sales overview</span><span class="s">Urbanist 500 · 36</span></div>
+        <div class="row"><span class="k">Key figure</span><span style="font:500 32px/1 Urbanist;letter-spacing:-.02em;font-variant-numeric:tabular-nums">$2,297,201</span><span class="s">Urbanist 500 · 32 · tnum</span></div>
+        <div class="row"><span class="k">Card title</span><span style="font:500 18px/1.3 Urbanist">Sales by month</span><span class="s">Urbanist 500 · 18</span></div>
+        <div class="row"><span class="k">Body</span><span style="font:400 15px/1.6 Inter">Vita emails this dashboard every Monday at 08:00.</span><span class="s">Inter 400 · 15</span></div>
+        <div class="row"><span class="k">Table</span><span style="font:400 14px/1.5 Inter;font-variant-numeric:tabular-nums">West   $725,458   $108,418   14.9%</span><span class="s">Inter 400 · 14 · tnum</span></div>
+        <div class="row"><span class="k">Meta</span><span style="font:400 12px/1.4 Inter;color:var(--muted)">Updated 2 minutes ago</span><span class="s">Inter 400 · 12</span></div>
+        <div class="row"><span class="k">Code</span><span style="font:400 13px/1.6 'JetBrains Mono'">select region, sum(sales) from orders</span><span class="s">JetBrains Mono 400 · 13</span></div>
+      </div>
+      <div class="rules">
+        <div><h4>Numbers line up</h4><p>Every figure uses tabular digits and one format: whole dollars with commas. Columns stay straight and live values don't jitter.</p></div>
+        <div><h4>No heavy weights</h4><p>Nothing above 500 in the interface. A big Urbanist number at 500 already reads as the most important thing on screen.</p></div>
+        <div><h4>Tight only when large</h4><p>Titles from 28px get −2%. Small text stays at zero spacing and never goes uppercase.</p></div>
+        <div><h4>Shipped with Vita</h4><p>All three families are open-source. Bundle them, so Vita works offline and on a client's own server.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <footer><div class="wrap">Vita identity prototype · Logo, terracotta, Grow loader decided · Polished following unslop by Damir Sokolovsky (@heydamir)</div></footer>
+</main>
+
+<template id="tpl">
+  <section class="opt">
+    <div class="wrap">
+      <div class="opt-head">
+        <div><h2></h2><div class="fam"></div></div>
+        <p class="note"></p>
+      </div>
+      <div class="spec">
+        <div class="card kpi"><div class="l">Total sales</div><div class="v">$2,297,201</div><div class="c"><b>+12.4%</b> vs 2025</div></div>
+        <div class="card kpi"><div class="l">Profit margin</div><div class="v">12.5%</div><div class="c"><b class="down">−0.8 pts</b> vs 2025</div></div>
+        <div class="card kpi"><div class="l">Orders</div><div class="v">9,994</div><div class="c"><b>+1,184</b> vs 2025</div></div>
+
+        <div class="card main">
+          <div class="ttl">Sales by month</div>
+          <div class="sub">2026, all regions</div>
+          <div class="plot">
+            <div class="yax"><span>$300K</span><span>$200K</span><span>$100K</span><span>$0</span></div>
+            <div class="area"><div class="bars"></div><div class="tip" style="top:8px">December · $284,120</div></div>
+            <div class="xax"><span>Jan</span><span>Mar</span><span>May</span><span>Jul</span><span>Sep</span><span>Dec</span></div>
+          </div>
+          <div class="actions"><button class="btn p">Schedule report</button><button class="btn">Share</button></div>
+        </div>
+
+        <div class="card side">
+          <div class="ttl">Sales by region</div>
+          <div class="sub">2026</div>
+          <table>
+            <tr><th>Region</th><th class="n">Sales</th><th class="n">Margin</th></tr>
+            <tr><td>West</td><td class="n">$725,458</td><td class="n">14.9%</td></tr>
+            <tr><td>East</td><td class="n">$678,781</td><td class="n">13.5%</td></tr>
+            <tr><td>Central</td><td class="n">$501,240</td><td class="n">7.9%</td></tr>
+            <tr><td>South</td><td class="n">$391,722</td><td class="n">11.9%</td></tr>
+          </table>
+          <div class="check"><div class="l">Legibility check</div><div class="g">0123456789 Il1 O0</div></div>
+        </div>
+
+        <div class="card mail">
+          <div class="mark"><span class="s1"></span><span class="s2"></span><span class="s3"></span></div>
+          <div>
+            <h3>Sales, week 51</h3>
+            <div class="meta">Monday 14 December 2026, 08:00</div>
+            <p class="body">Sales are up 12.4% on last year, mostly from the West. Margin slipped to 12.5%, with furniture the category to watch.</p>
+            <div class="foot">Set up by Mohamed · Every Monday · Stop these emails</div>
+          </div>
+        </div>
+
+        <div class="card code">
+          <div class="ttl">SQL Lab</div>
+<pre><b>select</b> region, <b>sum</b>(sales) <b>as</b> total
+<b>from</b> project_1.superstore
+<b>group by</b> region
+<b>order by</b> total <b>desc</b></pre>
+          <div class="sub">Code is JetBrains Mono in every option</div>
+        </div>
+
+        <div class="card empty">
+          <div class="ic"><span style="height:13px"></span><span style="height:25px"></span><span style="height:40px"></span></div>
+          <div><h4>No dashboards in this project</h4><p>Pick a dataset and add your first chart.</p><button class="btn p">New dashboard</button></div>
+        </div>
+
+        <div class="card load">
+          <div class="ld" aria-hidden="true"><span class="s1"></span><span class="s2"></span><span class="s3"></span></div>
+          <div><h4 style="font:500 18px/1.3 var(--d),sans-serif">Loading Sales</h4><p style="font-size:14px;color:var(--ink2);margin-top:4px">Running 10 queries on Superstore</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<script>
+const options=[
+  {id:'o1',name:'A. Urbanist alone',d:'Urbanist',u:'Urbanist',fam:'Urbanist for everything · JetBrains Mono for code',
+   note:'What Vita uses today. It matches the logo\'s round strokes and looks great at 32px. Look at the table and the check line: at 14px the letters soften, and I, l and 1 sit close together. Fine for a title, tiring for a full day of tables.'},
+  {id:'o2',name:'B. Urbanist with Inter',rec:true,d:'Urbanist',u:'Inter',fam:'Urbanist for titles and figures · Inter for interface and tables · JetBrains Mono for code',
+   note:'Urbanist keeps the voice where people look first: titles, key figures, the email. Inter does the small print, where it is about as legible as screen type gets, and its digits are drawn for tables. The pairing I\'d ship.'},
+  {id:'o3',name:'C. Urbanist with Manrope',d:'Urbanist',u:'Manrope',fam:'Urbanist for titles and figures · Manrope for interface and tables · JetBrains Mono for code',
+   note:'The same split as B with a warmer partner. Manrope is rounder and closer to Urbanist, so the two blend softly. A little less crisp than Inter at 12px, with more character. Pick this if B feels too corporate.'},
+  {id:'o4',name:'D. Plus Jakarta Sans',d:'Plus Jakarta Sans',u:'Plus Jakarta Sans',fam:'Plus Jakarta Sans for everything · JetBrains Mono for code',
+   note:'One family, sturdier than Urbanist at small sizes and with good figures. The cost: it drops the geometry that ties the type to the logo, and many startups use it, so Vita would sound like them.'},
+  {id:'o5',name:'E. Space Grotesk with Inter',d:'Space Grotesk',u:'Inter',fam:'Space Grotesk for titles and figures · Inter for interface and tables · JetBrains Mono for code',
+   note:'Technical and a little quirky; the figures look striking. It pulls against the round logo and the warm clay, so Vita would read as two brands. Only worth it if Vita should feel like an engineer\'s tool first.'}
+];
+const months=[148,162,171,155,189,204,196,221,214,247,238,284];
+const host=document.getElementById('options'),tpl=document.getElementById('tpl');
+options.forEach(o=>{
+  const n=tpl.content.cloneNode(true);
+  n.querySelector('.opt').id=o.id;
+  n.querySelector('h2').textContent=o.name;
+  n.querySelector('.fam').textContent=o.fam;
+  const note=n.querySelector('.note');
+  if(o.rec){const r=document.createElement('span');r.className='rec';r.textContent='Recommended. ';note.append(r)}
+  note.append(o.note);
+  const spec=n.querySelector('.spec');
+  spec.style.setProperty('--d',`'${o.d}'`);spec.style.setProperty('--u',`'${o.u}'`);
+  const bars=n.querySelector('.bars');
+  months.forEach((v,i)=>{const b=document.createElement('span');b.style.height=(v/300*100)+'%';if(i===months.length-1)b.className='now';bars.append(b)});
+  host.append(n);
+});
+const btn=document.getElementById('mode');
+btn.onclick=()=>{const dark=document.documentElement.dataset.mode==='dark';document.documentElement.dataset.mode=dark?'':'dark';btn.textContent=dark?'Dark':'Light'};
+</script>
+</body>
+</html>

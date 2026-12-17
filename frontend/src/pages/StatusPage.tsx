@@ -3,7 +3,7 @@ import { fetchHealth, type HealthResponse } from "../api.ts";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import PageHeader from "../shell/PageHeader.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { RefreshCw } from "lucide-react";
 
 type HealthState =
@@ -53,7 +53,7 @@ export default function StatusPage() {
       />
 
       <section className="card">
-        {state.kind === "loading" && <SkeletonLines lines={2} label="Checking…" />}
+        {state.kind === "loading" && <GrowLoader label="Checking…" />}
 
         {state.kind === "unreachable" && (
           <>

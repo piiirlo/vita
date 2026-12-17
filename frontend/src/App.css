@@ -1,9 +1,9 @@
 /*
- * App styles (the Ignara look, Part 16; design/ignara-design.md). Colors, fonts, radii and
+ * App styles (the Vita look, Part 16; design/vita-design.md). Colors, fonts, radii and
  * motion come from styles/tokens.css; never use literal colors here. Shared classes for new
  * code are in styles/components.css, and new components mostly use Tailwind utilities mapped
  * to the same tokens. Hairlines here are 1px borders in --border / --border-strong (they
- * read like Ignara's inset hairlines and keep the old `border: none` overrides working).
+ * read as inset hairlines and keep the old `border: none` overrides working).
  */
 :root {
   font-size: 14px;
@@ -30,21 +30,20 @@ a:hover {
   text-underline-offset: 3px;
 }
 
+/* Page titles: Urbanist 500, 36px (the type scale), -2% */
 h1 {
-  font-size: clamp(28px, 2.6vw, 38px);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.04;
+  font-size: clamp(28px, 3vw, 36px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
   margin: 0 0 20px;
 }
 
-/* Section labels: small bold uppercase (Ignara's group labels). */
+/* Section labels: small bold uppercase (group labels). */
 h2 {
   font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
   margin: 0;
   padding: 16px 20px 10px;
@@ -66,7 +65,7 @@ code {
 }
 
 .small {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .pad {
@@ -151,7 +150,7 @@ button,
   justify-content: center;
   gap: 8px;
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.3;
   height: 40px;
@@ -228,7 +227,7 @@ button.danger:hover {
   padding: 11px 14px;
   border-radius: 14px;
   margin: 0 0 14px;
-  font-size: 13.5px;
+  font-size: 14px;
   border: 1px solid;
   word-break: break-word;
 }
@@ -236,7 +235,7 @@ button.danger:hover {
 .alert.compact {
   padding: 6px 10px;
   margin: 6px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   border-radius: 10px;
 }
 
@@ -252,13 +251,13 @@ button.danger:hover {
   border-color: var(--danger-border);
 }
 
-/* ---------- forms (Ignara's .field / .input) ---------- */
+/* ---------- forms ---------- */
 
 .form label {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
   margin-bottom: 16px;
@@ -324,7 +323,7 @@ button.danger:hover {
 
 .form .hint {
   margin: -8px 0 16px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -348,7 +347,7 @@ button.danger:hover {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--text);
 }
@@ -369,7 +368,7 @@ button.danger:hover {
   flex: 1;
 }
 
-/* ---------- tables (list pages, schema browser): Ignara's .table in a card ---------- */
+/* ---------- tables (list pages, schema browser): Vita's .table in a card ---------- */
 
 .data-table {
   width: 100%;
@@ -382,7 +381,7 @@ button.danger:hover {
     var(--shadow);
   border-radius: var(--radius-card);
   overflow: hidden;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .data-table th,
@@ -446,7 +445,7 @@ button.danger:hover {
 .data-table.compact th,
 .data-table.compact td {
   padding: 8px 14px;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .data-table .row-title {
@@ -456,7 +455,7 @@ button.danger:hover {
 
 .data-table .row-sub {
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   margin-top: 2px;
 }
@@ -474,11 +473,11 @@ button.danger:hover {
 .actions > .button {
   height: 32px;
   padding: 0 12px;
-  font-size: 12.5px;
+  font-size: 13px;
   border-radius: 10px;
 }
 
-/* Small "kind" pills: chart type, dataset kind, "view" (Ignara's plain .pill). */
+/* Small "kind" pills: chart type, dataset kind, "view". */
 .tag {
   display: inline-flex;
   align-items: center;
@@ -605,13 +604,13 @@ button.danger:hover {
   background: var(--success-bg);
   border-radius: var(--radius-pill);
   padding: 2px 9px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 12px;
 }
 
 .text-error {
   color: var(--danger);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 @media (max-width: 760px) {
@@ -687,7 +686,8 @@ button.small.icon {
 
 .inline-label select,
 .sqllab-toolbar select,
-.side-source select {
+.side-source select,
+.members-panel select {
   font: inherit;
   font-size: 14px;
   height: 40px;
@@ -702,7 +702,8 @@ button.small.icon {
 
 .inline-label select:hover,
 .sqllab-toolbar select:hover,
-.side-source select:hover {
+.side-source select:hover,
+.members-panel select:hover {
   border-color: var(--border-hover);
 }
 
@@ -730,9 +731,7 @@ button.small.icon {
   gap: 8px;
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
 }
 
 .run-state.done {
@@ -800,12 +799,12 @@ button.small.icon {
 
 .kbd-chip {
   font-family: var(--font-ui);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   opacity: 0.75;
 }
 
-/* Dashboard tiles enter with Ignara's reveals (motion/PageReveal.tsx). react-grid-layout owns
+/* Dashboard tiles enter with Vita's reveals (motion/PageReveal.tsx). react-grid-layout owns
    their `transform`, so the tween drives these variables, read by the individual transform
    properties (which compose with it). Without motion they stay at rest. */
 .tile-enter {
@@ -843,7 +842,7 @@ button.small.icon {
 }
 
 .side-source .eyebrow {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .side-source select {
@@ -965,7 +964,7 @@ button.small.icon {
   width: 18px;
   padding: 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .tree-toggle:hover {
@@ -973,22 +972,24 @@ button.small.icon {
   color: var(--text);
 }
 
+/* Schema / table / view markers: quiet, told apart by shape (chart and status colors stay
+   for data and meaning). */
 .tree-icon {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--series-2);
+  background: var(--text-muted);
   flex-shrink: 0;
   margin: 0 3px;
 }
 
 .tree-icon.schema {
-  background: var(--accent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-2);
 }
 
 .tree-icon.view {
   border-radius: 1px;
-  background: var(--success);
 }
 
 .tree-name {
@@ -1028,7 +1029,7 @@ button.small.icon {
   margin-left: auto;
   padding-left: 8px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-family: var(--font-code);
   white-space: nowrap;
   overflow: hidden;
@@ -1117,7 +1118,7 @@ button.small.icon {
 
 .side-item-meta {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .side-item .tree-action {
@@ -1238,8 +1239,8 @@ button.small.icon {
   transition: box-shadow var(--dur) var(--ease-std), border-color var(--dur) var(--ease-std);
 }
 
-/* Monaco keeps its own hidden textarea: show focus on the editor card instead (Ignara's
-   input focus: an accent hairline and a soft ember ring). */
+/* Monaco keeps its own hidden textarea: show focus on the editor card instead
+   (input focus: an accent hairline and a soft ember ring). */
 .editor-wrap:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
@@ -1388,14 +1389,14 @@ button.small.icon {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-code);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: default;
 }
 
 .grid-cell.num {
   text-align: right;
   font-family: var(--font-code);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* soft data bar behind numeric values: value / column max */
@@ -1431,10 +1432,10 @@ button.small.icon {
   color: var(--text-faint);
   text-align: right;
   font-family: var(--font-code);
-  font-size: 11px;
+  font-size: 12px;
 }
 
-/* header: the column name (12px semibold muted, Ignara's table heads) and its type in code */
+/* header: the column name (12px semibold muted, Vita's table heads) and its type in code */
 .grid-head {
   display: flex;
   align-items: baseline;
@@ -1461,7 +1462,7 @@ button.small.icon {
 
 .grid-head-type {
   font-family: var(--font-code);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-faint);
   font-weight: 400;
   text-transform: lowercase;
@@ -1471,7 +1472,7 @@ button.small.icon {
 /* ======================= datasets ======================= */
 
 .dataset-page .page-header h1 {
-  font-size: clamp(28px, 2.6vw, 38px);
+  font-size: clamp(28px, 3vw, 36px);
 }
 
 .dataset-details {
@@ -1490,7 +1491,7 @@ button.small.icon {
 .chart-sql pre,
 .sql-block {
   font-family: var(--font-code);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--code-text);
   background: var(--surface-2);
@@ -1698,11 +1699,9 @@ button.small.icon {
 .chart-controls .control > span,
 .adjust .control > span {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: 12px;
 }
 
 .chart-controls select,
@@ -1952,7 +1951,7 @@ button.small.icon {
 }
 .column-type {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -1966,8 +1965,7 @@ button.small.icon {
 }
 .chip-badge {
   font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
@@ -2036,19 +2034,15 @@ button.small.icon {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 600;
   color: var(--text);
 }
 
 .chart-controls .control-heading-small {
   padding: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
 }
 
@@ -2293,16 +2287,17 @@ button[aria-pressed="true"] {
 }
 
 .chart-name {
+  font-family: var(--font-display);
   font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .chart-name-input {
   font: inherit;
   font-size: 24px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 2px 8px;
@@ -2499,11 +2494,12 @@ button[aria-pressed="true"] {
   text-align: center;
 }
 
+/* Key figures: Urbanist 500, tabular (they still scale with their tile) */
 .big-number-value {
-  font-family: var(--font-mono);
+  font-family: var(--font-display);
   font-size: clamp(40px, 7vw, 72px);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
@@ -2628,7 +2624,7 @@ button[aria-pressed="true"] {
   justify-content: space-between;
   margin-top: 4px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -2666,7 +2662,7 @@ button[aria-pressed="true"] {
 }
 
 .dash-title {
-  font-size: 30px;
+  font-size: 36px;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2690,15 +2686,9 @@ button[aria-pressed="true"] {
   margin-left: auto;
 }
 
-.dash-loading-grid {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 12px;
-}
-
-.dash-loading-grid .skeleton {
-  height: 316px;
-  border-radius: var(--radius-card);
+/* The dashboard loading: the Grow loader where the first tiles will be. */
+.dash-loading {
+  padding-top: 64px;
 }
 
 .dash-description {
@@ -2724,9 +2714,7 @@ button[aria-pressed="true"] {
 .live-chip.on > span:nth-child(2) {
   /* --text, not --accent-text (4.30:1 on the green chip); the pulsing dot is the signal */
   color: var(--text);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-weight: 600;
 }
 
 /* tiles */
@@ -2800,10 +2788,12 @@ button[aria-pressed="true"] {
   padding-bottom: 10px;
 }
 
+/* Card titles: Urbanist 500, 18px */
 .dash-tile-title {
-  font-weight: 600;
-  font-size: 15px;
-  letter-spacing: -0.005em;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2901,7 +2891,7 @@ button[aria-pressed="true"] {
 .hero-meta {
   position: relative;
   padding-top: 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -2964,35 +2954,14 @@ button[aria-pressed="true"] {
 }
 
 
-/* skeletons shaped like the chart */
+/* a tile's chart loading: the small Grow loader in the middle */
 .tile-skeleton {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
   justify-content: center;
-  padding: 4px 0;
 }
 
-.tile-skeleton-plot {
-  flex: 1;
-  border-radius: 14px;
-}
-
-.tile-skeleton-line {
-  height: 14px;
-}
-
-.tile-skeleton-line:nth-child(even) {
-  width: 80%;
-}
-
-.tile-skeleton-value {
-  height: 44%;
-  max-height: 64px;
-  width: 70%;
-  border-radius: 12px;
-}
 
 .dash-tile-error {
   margin: auto;
@@ -3040,7 +3009,7 @@ button[aria-pressed="true"] {
   font-family: var(--font-ui);
   color: var(--text);
   text-transform: none;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
   border: none;
   padding: 0;
   margin: 0 0 6px;
@@ -3313,7 +3282,7 @@ button.tile-menu-item {
   font-size: 19px;
   font-weight: 500;
   color: var(--text);
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 .list-card-title::after {
@@ -3384,11 +3353,11 @@ button.tile-menu-item {
   padding: 32px 16px;
 }
 
-/* Ignara's sign-in card: the panel color, radius 26, a big gradient mark. */
+/* The sign-in card: the panel color, radius 26, the wordmark on top. */
 .login-card {
   position: relative;
   width: min(420px, 100%);
-  padding: 36px 32px 30px;
+  padding: 32px;
   border: 0;
   border-radius: var(--radius-xl);
   background: var(--surface-raised);
@@ -3396,87 +3365,71 @@ button.tile-menu-item {
   overflow: hidden;
 }
 
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-weight: 600;
-  font-size: 20px;
-  margin-bottom: 22px;
+.login-wordmark {
+  display: block;
+  height: 26px;
+  width: auto;
+  color: var(--text);
 }
 
-.login-logo {
-  width: 54px;
-  height: 54px;
-  border-radius: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--grad);
-  color: var(--accent-fg);
-  font-weight: 800;
-  font-size: 26px;
-  box-shadow:
-    inset 0 1px 0 var(--top-light),
-    0 8px 16px -8px var(--accent-glow);
+.login-lede {
+  margin: 12px 0 32px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-2);
 }
 
 .login-title {
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  margin: 4px 0 22px;
+  font: 500 28px/1.15 var(--font-display);
+  letter-spacing: -0.02em;
+  margin: 0 0 24px;
 }
 
 .login-submit {
   width: 100%;
-  height: 52px;
-  border-radius: 15px;
-  margin-top: 6px;
+  height: 44px;
+  margin-top: 8px;
 }
 
-.login-card .scan-line {
-  top: 0;
-  bottom: auto;
+/* The Grow loader on the ember button: the label in the button's own text color. */
+.login-busy {
+  justify-content: center;
+}
+.login-busy .grow-title {
+  color: inherit;
 }
 
 /* ======================= empty / crash / 404 / status ======================= */
 
-/* Ignara's empty state: a centered icon tile, one title, one muted line, one action. */
+/* Empty states (Part 20; the reference's .empty): the still bars, an invitation (Urbanist 500,
+   18px), one quiet line and one action, side by side. */
 .card.empty {
-  text-align: center;
-  padding: 40px 20px;
-  color: var(--text-muted);
-}
-
-.card.empty .muted {
-  max-width: 44ch;
-  margin: 0 auto;
-  font-size: 12.5px;
-}
-
-.empty-mark {
-  width: 52px;
-  height: 52px;
-  margin: 0 auto 12px;
-  border-radius: 16px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
+  gap: 24px;
+  padding: 24px;
   color: var(--text-2);
 }
 
+.empty-body {
+  min-width: 0;
+}
+
 .empty-title {
-  font-weight: 600;
-  font-size: 15px;
+  font: var(--type-card-title);
   color: var(--text);
-  margin: 0 0 4px;
+  margin: 0;
+}
+
+.empty-text {
+  max-width: 52ch;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--text-2);
 }
 
 .empty-action {
-  margin-top: 18px;
+  margin-top: 12px;
 }
 
 .narrow-center {
@@ -3576,7 +3529,7 @@ button.tile-menu-item {
   font-size: 18px;
   font-weight: 600;
   text-transform: none;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   color: var(--text);
   padding: 0 0 12px;
   border: none;
@@ -3612,7 +3565,7 @@ button.tile-menu-item {
 
 /* "cached 3 minutes ago" in a tile header */
 .tile-cached {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -3698,7 +3651,7 @@ button.tile-menu-item {
 
 .diagram-search-count,
 .diagram-zoom {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   min-width: 40px;
   text-align: center;
@@ -3785,9 +3738,8 @@ button.tile-menu-item {
 .diagram-edge text {
   fill: var(--muted);
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 600;
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 3px;
@@ -3873,7 +3825,7 @@ button.tile-menu-item {
 .diagram-summary {
   margin: 0;
   padding: 6px 12px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -3909,7 +3861,7 @@ button.tile-menu-item {
 .diagram-col-type {
   flex-shrink: 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 12px;
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3981,15 +3933,7 @@ button.tile-menu-item {
 }
 
 .diagram-loading {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
   padding: 40px;
-}
-
-.diagram-loading .skeleton {
-  height: 90px;
-  border-radius: 14px;
 }
 
 @media (max-width: 900px) {
@@ -4347,10 +4291,8 @@ button.tile-menu-item {
   z-index: 1;
   background: var(--surface);
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
   text-align: center;
 }
@@ -4445,7 +4387,7 @@ button.tile-menu-item {
 .map-skeleton {
   flex: 1;
   min-height: 160px;
-  border-radius: var(--radius-control);
+  justify-content: center;
 }
 
 /* pivot: incomplete periods (dashed underline + italic, not color alone) */
@@ -4701,10 +4643,8 @@ button.tile-menu-item {
   text-align: left;
   padding: 6px 8px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
 }
@@ -4794,11 +4734,9 @@ button.tile-menu-item {
 .upload-table .col-type {
   display: block;
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--text-muted);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* a date column's format ("Day first: DD-MM-YYYY", a select to change it) and notes
@@ -4808,7 +4746,7 @@ button.tile-menu-item {
   display: block;
   margin-top: 4px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--text-muted);
   white-space: nowrap;
@@ -4833,7 +4771,7 @@ button.tile-menu-item {
 
 .upload-table .row-number {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
 }
 
@@ -4942,9 +4880,7 @@ button.tile-menu-item {
   padding: 1px 7px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-strong);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
 }

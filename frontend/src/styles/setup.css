@@ -122,8 +122,8 @@
 }
 .setup-panel h2 {
   margin: 0 0 6px;
-  font: 700 26px/1.15 var(--font-display);
-  letter-spacing: -0.015em;
+  font: 500 28px/1.15 var(--font-display);
+  letter-spacing: -0.02em;
 }
 .setup-panel .lead {
   margin: 0 0 24px;
@@ -182,11 +182,11 @@ button.choice:active:not(:disabled) {
 .choice strong {
   display: block;
   margin-bottom: 4px;
-  font: 600 18px var(--font-display);
+  font: 500 18px/1.3 var(--font-display);
 }
 .choice small {
   color: var(--text-muted);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 /* labels: small mono uppercase (the prototype's fields) */
@@ -194,8 +194,6 @@ button.choice:active:not(:disabled) {
   display: block;
   margin-bottom: 6px;
   font: 12px var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 .setup-form {
@@ -320,9 +318,7 @@ button.explore-table:active:not(:disabled) {
 .setup-results th {
   text-align: left;
   padding: 12px 14px;
-  font: 500 11px var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 12px var(--font-mono);
   color: var(--text-muted);
   background: var(--surface-raised);
 }
@@ -386,7 +382,7 @@ button.explore-table:active:not(:disabled) {
   outline: 0;
   resize: vertical;
   background: transparent;
-  font: 400 14.5px/1.7 var(--font-code);
+  font: 400 13px/1.6 var(--font-code);
   color: var(--code-text);
 }
 .setup-editor textarea:focus-visible {
@@ -447,8 +443,8 @@ button.explore-table:active:not(:disabled) {
 }
 .chart-controls .section-title,
 .customize-group .section-title {
-  font: 700 16px/1.2 var(--font-display);
-  letter-spacing: -0.01em;
+  font: 500 18px/1.3 var(--font-display);
+  letter-spacing: 0;
 }
 .chart-controls details.editor-section {
   background: var(--surface-raised);
@@ -467,7 +463,7 @@ button.explore-table:active:not(:disabled) {
   border-radius: 22px;
 }
 .chart-preview-title {
-  font: 700 20px/1.2 var(--font-display);
+  font: 500 18px/1.3 var(--font-display);
 }
 .chart-editor-header .spacer {
   flex: 1;

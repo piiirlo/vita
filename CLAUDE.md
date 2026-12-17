@@ -44,7 +44,7 @@ One part at a time, in order:
     "Add a chart"; Ink / Paper / Clay design (`design/projects-prototype.html`) *(done)*
 15. **Dashboard filters** — filter bar (time range, values, number range), targeting by column
     name, values in the URL, defaults; cross-filtering; dependent values filters *(done)*
-16. **Visual redesign ("Ignara")** — `design/ignara-design.md`: tokens, Urbanist, motion, sidebar
+16. **Visual redesign** — `design/vita-design.md`: tokens, Urbanist, motion, sidebar
     shell, every component, Monaco and ECharts themes; no feature changes *(done)*
 17. **Clean-up and small features** — time cross-filter (a clicked period), time parts on bar /
     line x axes, real Stop (cancel on the database), suggested links in the schema diagram,
@@ -56,9 +56,14 @@ One part at a time, in order:
 19. **Scheduled reports and alerts** — Round 1 *(done)*: SMTP email (Mailpit in dev), the
     scheduler service, reports (dashboard / chart as CSV + link), alerts (a chart's number or
     SQL: above / below / change %, quiet until normal, cooldown), the Reports & alerts page.
-    Round 2 *(done)*: HTML emails in the Ignara look (values formatted like the charts, table
+    Round 2 *(done)*: HTML emails in the Vita look (values formatted like the charts, table
     previews, chart images as CID attachments; PDF or CSV-only formats), headless Chromium in
     the scheduler image, single-use render tokens, the email size cap, "Add email" for admins.
+
+20. **Vita's identity** — `design/vita-type-proposals.html`. Round 1 *(done)*: the logo
+    (wordmark + three rising bars, favicon / app / PWA icons), type (Urbanist 500 titles and
+    key figures, Inter UI, JetBrains Mono code; max weight 600, sentence case), the Vita chart
+    palette, the Grow loader, login and empty states, copy pass, template names removed.
 
 **Out of scope for v1:** configurable permissions (roles are fixed), chart types beyond the 15
 of Part 11.
@@ -631,8 +636,9 @@ This folder may contain the Apache Superset source code. It is **read-only refer
   - Shared UI: `components/toast.ts` (`toast.success/error/info` from anywhere; one
     `<Toaster />` (Radix Toast) in the shell; use it for saves, deletes and errors),
     `ConfirmDialog` (Radix AlertDialog; never `window.confirm`/`alert`), `Modal` from
-    `components/ui/dialog.tsx` for every other dialog, `EmptyState` (icon, one friendly line,
-    one action), `usePageTitle("…")` in every page (tab title "X · Vita"). Primitives in
+    `components/ui/dialog.tsx` for every other dialog, `EmptyState` (the still bars, an
+    invitation title, one line, one action), `GrowLoader` (`components/GrowLoader.tsx`: the
+    Grow bars + label for every loading state; `size="sm"` in tiles / buttons; `StillBars`), `usePageTitle("…")` in every page (tab title "X · Vita"). Primitives in
     `components/ui/` (Button, Input, Select, Dialog, AlertDialog, DropdownMenu, Tabs, Tooltip,
     Skeleton, ErrorAlert); class recipes in `ui/variants.ts`; `cn()` in `lib/cn.ts`.
   - Theme: `src/theme/theme.ts` (light / dark / system, localStorage `vita.theme` in try/catch,
@@ -642,9 +648,10 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     base on the card color, needs the `*.sql` token rules because the bases have their own).
   - Contrast: `npm run check:contrast` (`scripts/contrast.mjs`) checks every text/background
     token pair in both themes; add new pairs there when you add tokens. It also checks the
-    10 chart series colors (`--series-1..10`): 3:1 on cards and CIEDE2000 ≥ 15 between any
-    two (≥ 18 for neighbors), checked on the card of each theme (the "paper (light)" /
-    "paper (dark)" themes of the script). The first stays ember. Pivot heat cells
+    8 chart series colors (`--series-1..8`) and `--series-other`: 3:1 on cards and CIEDE2000
+    ≥ 15 between any two (≥ 18 for neighbors), checked on the card of each theme (the "paper
+    (light)" / "paper (dark)" themes of the script); `KNOWN_CLOSE` lists the fixed palette's
+    pairs under the minimum (reported, not failed). The first is clay. Pivot heat cells
     (`--heat-1..5`, an ember tint) keep `--text` at 4.5:1+.
   - Lint: `npm run lint` (ESLint flat config `eslint.config.js`, type-aware, max 0 warnings).
   - Tests: Vitest + Testing Library (`*.test.ts(x)` next to the code, setup in
@@ -681,10 +688,11 @@ This folder may contain the Apache Superset source code. It is **read-only refer
   block other requests. Don't make an endpoint `async def` if it does blocking DB calls
   (`tests/test_concurrency.py` guards this).
 
-## Design (the Ignara look; Part 16)
-Spec: `design/ignara-design.md` (tokens, motion, shell, components, screen mapping), taken
-from the read-only study copy `C:\Projects\ignara-study\ignara-readable` (a licensed
-template: re-implement the look in our own code, never copy its CSS / JS). Charcoal and
+## Design (the Vita look; Parts 16 and 20)
+Spec: `design/vita-design.md` (Part 16: tokens, motion, shell, components; its provenance note
+names the licensed template it was studied from: re-implement, never copy its CSS / JS) and
+`design/vita-type-proposals.html` (Part 20, wins where they differ: logo, type scale, Grow
+loader, copy). Charcoal and
 ember: warm neutral layers (page `--bg` → sidebar `--side` → card `--surface` → `--surface-2`
 / `--surface-3`; menus and dialogs `--surface-raised`), 1px hairlines, one ember accent.
 Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `design/*.dc.html`.
@@ -704,15 +712,36 @@ Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `de
 - **Cards**: `--surface` + `--card-shadow` (top highlight, hairline, soft shadow; legacy CSS
   uses a 1px `--border` + the same shadow). `.paper` now only marks chart surfaces: charts
   read their colors with `paperVar` (lib/cssVar.ts), i.e. the card of the current theme
-  (dashboard tiles are dark in dark mode). Chart series are per theme (`--series-1..10`).
+  (dashboard tiles are dark in dark mode). Chart series are per theme (`--series-1..8`).
+- **Brand** (Part 20): `brand/Logo.tsx` (`VitaWordmark`: V, an I of three rising bars
+  `--clay-1` / `--clay` / `--clay-3`, T, an A without crossbar and a low clay dot; letters in
+  `currentColor`; `VitaMark`: the bars alone). Icons in `frontend/public/` (favicon.svg,
+  16 / 32 PNG, apple-touch, 192 / 512 / maskable, `manifest.webmanifest`). The bars are the
+  signature: logo, Grow loader, empty states, the email header — nowhere else.
+- **Chart palette** (Part 20, `charts/palette.ts`, "the Vita palette"; `PALETTES` takes more
+  in Round 2): 8 categorical colors per theme in a fixed order (clay first), a gray "Other"
+  (`--series-other`), sequential = the clay ramp `--seq-1..5`, diverging = ink blue / gray /
+  clay `--div-neg|mid|pos` (never red / green; used when values cross zero). Colors follow
+  the value: `assignSlots(scope, names)` keeps a value's slot for the page session per scope
+  (ChartView's `colorScope` = dataset + series column), so filtering never repaints the rest.
+  One series = clay; over 8, `foldSeries` folds the smallest into "Other" (summed when the
+  metric adds up). Status colors (danger / warning / success) are never series.
 - **Errors never rely on color**: danger color + icon + the word "Error" (`ErrorAlert`, the
   `.alert-error` class, toasts).
 - **Contrast**: text >= 4.5:1, large text (24px+) and UI parts >= 3:1. Focus ring = `--text`
   (2px, offset 2px); inputs focus with an ember hairline + `--accent-soft` ring.
-- **Fonts** (bundled with @fontsource, no CDN): Urbanist (variable) for everything, 500 body,
-  600 titles, `tabular-nums` on the body; `--font-mono` is Urbanist too (numbers, small
-  labels). JetBrains Mono (`--font-code`, `.font-code`, `code` / `pre`) only for SQL, Monaco,
-  query results and database type names. Small labels: 11px / 700 / uppercase / 0.08em.
+- **Fonts** (bundled with @fontsource, no CDN; Part 20): Urbanist 500 (`--font-display`) for
+  page titles, card titles, key figures and the email header; Inter 400 / 500 (`--font-ui`)
+  for all UI, tables, axes, filters, buttons and body; JetBrains Mono (`--font-code`,
+  `.font-code`, `code` / `pre`) only for SQL, Monaco, query text and results. `tabular-nums`
+  on every number. Max weight 600; sentence case; no uppercase letter-spaced labels; tight
+  tracking only from 28px. Type scale (tokens `--type-*`, classes `.page-title`,
+  `.card-title`, `.key-figure`, `.body-copy`, `.meta`): page title 36/1.1 -0.02em, key figure
+  32/1, card title 18/1.3, body 15/1.6, table 14/1.5, meta 12/1.4, code 13/1.6.
+- **Loading** (Part 20): the Grow loader (three bars growing in turn, 1.8s; static bars with
+  reduced motion) for pages, dashboards, tiles, the chart editor, filters and "Send now".
+- **Copy** (Part 20): short and plain; no "!", no "successfully"; a change says what it
+  compares to ("+12% vs Nov 2026": `comparedTo` in ChartView).
 - **Shape**: cards 20px (`rounded-card`), dialogs 26px (`rounded-xl`), buttons 13px
   (`rounded-button`, 10 when small), inputs 12px (`rounded-control`), menus 16px
   (`rounded-menu`); pills (`rounded-pill`) only for status tags and badges.
@@ -721,7 +750,7 @@ Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `de
   the 84px icon rail between 768 and 1279px or when folded (`vita.sidebar.folded`, try/catch);
   a floating bar at the bottom on phones. Page CSS for Part 14 is in `styles/projects.css`
   (breadcrumbs, folders, project page) and `styles/setup.css` (wizard).
-- **Motion**: GSAP 3.15 (core only), Ignara's exact settings, in `motion/ignara.ts`:
+- **Motion**: GSAP 3.15 (core only), its settings in `motion/vita.ts`:
   `revealCards` (y 26, 0.8s expo.out), `revealRows` (y 8-12, 0.55s power3.out),
   `revealTiles` (y 40, ±2.5°, 95%, 0.85s back.out(1.4)), `revealGridItems` (the same for
   react-grid-layout tiles through `--enter-*` CSS variables: RGL owns their transform),
@@ -737,25 +766,24 @@ Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `de
   text then). CSS keeps hovers (`.card-hover`: up 4px in 0.45s, back in 0.5s, power3.out),
   Radix dialogs / menus / toasts (`.anim-pop`: y -18 / scale .97, 0.45s back-out in; y -10,
   0.18s power2.in out) and skeleton shimmer. Tokens: `--ease-out` expo.out, `--ease-std`,
-  `--ease-back`, `--ease-in`, `--ease-power3`. Charts: `charts/ignaraStyle.ts` (applied in
-  `EChart`) gives every series Ignara's look and entrance (smooth 2.4px lines with a fading
+  `--ease-back`, `--ease-in`, `--ease-power3`. Charts: `charts/chartLook.ts` (applied in
+  `EChart`) gives every series Vita's look and entrance (smooth 2.4px lines with a fading
   gradient area and a ringed hover dot, drawn in 1.2s; bars with 8/3px corners growing in
   1.1s expo.out staggered 0.5s/n after 0.2s; heatmap cells popping; morphs 0.9s
-  expo.inOut); a single series is drawn in `--data`, heatmaps / the world map use the ember
-  scale (`--scale-low` → `--accent`); the theme has dashed grid lines and an inverted tooltip.
+  expo.inOut); a single series is drawn in clay, heatmaps / the world map use the palette's
+  sequential (or diverging) scale; the theme has dashed grid lines and an inverted tooltip.
   `prefers-reduced-motion` turns all of it off (`useReducedMotion` in
   `motion/useReducedMotion.ts`, the CSS rule in `styles/components.css`).
-- **More Ignara motion** (round 3): magnetic buttons (`enableMagnetic`: `.magnetic` and dialogs'
+- **More motion** (round 3): magnetic buttons (`enableMagnetic`: `.magnetic` and dialogs'
   primary buttons lean x 20% / y 28% toward the pointer, 0.5s power3.out quickTo, springs back;
   New project, Add a chart, Save, Run, Create dataset carry the class); overlays enter with GSAP
   (`motion/overlays.ts`: modal from 86% at its trigger, back.out(1.5) 0.5s; menus 92%, back.out(2)
   0.4s; palette `.anim-palette`; toasts 30px, back.out(1.8)); exits are CSS keyframes (power2.in);
   `pop` (chips that appear, `.pop-in`), `bump` (a big number that changes on refresh), `shake`
-  (refused login); the sidebar pill's stretch is Ignara's exact clip-path technique (no SVG goo
-  exists in Ignara) and the Tabs thumb uses it too; folding the sidebar clips it to the rail
+  (refused login); the sidebar pill's stretch is a clip-path and the Tabs thumb uses it too; folding the sidebar clips it to the rail
   (0.32s) and slides the page (0.6s); tab content slides in 26px; wizard steps fill (0.9s
   expo.out, 0.12s apart) and the new dot pops.
-- **Ignara components** (`styles/ignara.css`): the top bar (`shell/TopBar.tsx`: crumbs, the one
+- **Dashboard components** (`styles/vita.css`): the top bar (`shell/TopBar.tsx`: crumbs, the one
   search capsule, the date); the dashboard head (greeting, split title, summary line; settings in
   a quiet `.dash-toolbar`); chart cards (title + description subtitle, arrow to the editor, cache
   info as a clock tooltip, legend chips that toggle series, `TileFigures`: headline total /
@@ -765,8 +793,8 @@ Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `de
   delta chip, sparkline bottom right; the hero is the ember gradient with a progress bar);
   bars are lollipops by default for one upright unstacked series (`display.bar_style`,
   `bar_target`: dashed target line with its value, ember beads at or over it), horizontal bars
-  are Ignara's 10px rails; gauges are the 44-tick dial with side stats. These are `look`s
-  applied in `EChart` (`ignaraStyle.ts`), so builders and their tests are unchanged.
+  are 10px rails; gauges are the 44-tick dial with side stats. These are `look`s
+  applied in `EChart` (`chartLook.ts`), so builders and their tests are unchanged.
 - **Focus**: every interactive element shows the `--focus-ring` (`:focus-visible`); Escape
   closes dialogs, menus and the palette (Radix does this; keep it).
 - **CSS layers**: `styles/index.css` = vendor < theme < base (fonts, `base.css`, `App.css`) <

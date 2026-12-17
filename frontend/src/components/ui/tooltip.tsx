@@ -21,7 +21,7 @@ export function Tooltip({ content, children, side = "top", className }: Props) {
           side={side}
           sideOffset={8}
           className={cn(
-            "anim-menu z-[80] rounded-[9px] bg-inverse px-2.5 py-1.5 text-[12.5px] font-semibold text-inverse-fg shadow-[var(--shadow)]",
+            "anim-menu z-[80] rounded-[9px] bg-inverse px-2.5 py-1.5 text-[13px] font-semibold text-inverse-fg shadow-[var(--shadow)]",
             className,
           )}
         >

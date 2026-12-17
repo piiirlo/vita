@@ -1,5 +1,5 @@
 /*
- * Design tokens (Part 16: the Ignara look, design/ignara-design.md). Every color in the app
+ * Design tokens (Part 16: the Vita look, design/vita-design.md). Every color in the app
  * comes from here: components use these variables (or the Tailwind utilities mapped to them
  * in index.css), never literal colors. Light on :root, dark on [data-theme="dark"] (set on
  * <html> before first paint, see index.html and src/theme/).
@@ -27,7 +27,7 @@
   /* text */
   --text: #1d1e21;
   --text-2: #3a3b40;
-  --text-muted: #5f6066; /* Ignara's #65666c, darkened to keep 4.5:1 on card-3 */
+  --text-muted: #5f6066; /* keeps 4.5:1 on card-3 */
   --text-faint: #5f6066;
 
   /* lines (hairlines are inset box-shadows in components; borders where CSS needs them) */
@@ -49,13 +49,20 @@
   /* the accent as large text / a chart mark on cards (big number decimals) */
   --accent-strong: #d4421f;
   --grad: linear-gradient(140deg, var(--accent-from), var(--accent) 50%, var(--accent-to));
-  /* the ember hero KPI card (on --grad): the big value in white (large text), the rest in
-     --accent-fg; a dark tint track with an ink bar, light chips */
-  --on-grad: #ffffff;
+  /* the ember hero KPI card (on --grad): the value and the rest in --accent-fg (text on orange
+     reaches 4.5:1 everywhere); a dark tint track with an ink bar, light chips */
+  --on-grad: #1f0a04;
   --hero-track: rgba(31, 10, 4, 0.2);
   --hero-chip: rgba(255, 255, 255, 0.34);
   --hero-highlight: rgba(255, 255, 255, 0.3);
   --hero-shadow: rgba(120, 20, 0, 0.25);
+  /* Vita's clay (Part 20): the logo's bars and dot, the Grow loader. The same in both themes;
+     never text and never a chart series (series are below). */
+  --clay-1: #f0997b;
+  --clay: #d85a30;
+  --clay-3: #993c1d;
+  /* the still bars of empty states */
+  --bar: #e3e1de;
   --link: #b5361b;
   --link-hover: #8c2812;
   --focus-ring: var(--text);
@@ -84,30 +91,38 @@
   --info: #2a5c99;
   --info-bg: rgba(42, 92, 153, 0.12);
 
-  /* chart series (drawn on cards): Ignara's six, then four more in the same family.
-     scripts/contrast.mjs: 3:1 on cards, CIEDE2000 >= 15 between any two (18 for neighbors). */
-  --series-1: #d4421f; /* ember */
-  --series-2: #3a3b40; /* charcoal */
-  --series-3: #2f72b5; /* blue */
-  --series-4: #a8650c; /* amber */
-  --series-5: #23806a; /* teal */
-  --series-6: #8a4f9e; /* plum */
-  --series-7: #8c7a5c; /* sand */
-  --series-8: #b8305f; /* raspberry */
-  --series-9: #5c7a23; /* olive */
-  --series-10: #26307e; /* indigo */
+  /* The Vita palette (Part 20; charts/palette.ts): 8 categorical colors in this fixed order,
+     clay first (one series is clay). scripts/contrast.mjs: 3:1 on cards, CIEDE2000 >= 15
+     between any two (18 for neighbors). Status colors are never series. */
+  --series-1: #d85a30; /* clay */
+  --series-2: #2563b8; /* ink blue */
+  --series-3: #b97c12; /* ochre */
+  --series-4: #0e9384; /* teal */
+  --series-5: #8e4b8f; /* plum */
+  --series-6: #6e8b2b; /* olive */
+  --series-7: #c8487a; /* rose */
+  --series-8: #9a5b2a; /* umber */
+  /* past 8 series: the smallest fold into a gray "Other" */
+  --series-other: #85878d;
   /* quiet data (comparison series, grid) */
   --data: #85878d;
   --chart-grid: rgba(20, 20, 24, 0.08);
-  /* heatmap / world map color scale: from 10% ember over card-3 to the accent (Ignara's
-     color-mix(accent 10..100%, card-3)) */
-  --scale-low: #e4d3cd;
-  /* pivot heat cells: an ember ramp over the card (text stays --text) */
-  --heat-1: rgba(238, 82, 48, 0.08);
-  --heat-2: rgba(238, 82, 48, 0.16);
-  --heat-3: rgba(238, 82, 48, 0.26);
-  --heat-4: rgba(238, 82, 48, 0.38);
-  --heat-5: rgba(238, 82, 48, 0.5);
+  /* sequential: the clay ramp, light to dark (heatmaps, the world map) */
+  --seq-1: #f6d6c8;
+  --seq-2: #f0997b;
+  --seq-3: #d85a30;
+  --seq-4: #b84a22;
+  --seq-5: #993c1d;
+  /* diverging: ink blue / gray / clay (never red / green) */
+  --div-neg: #2563b8;
+  --div-mid: #d6d4cf;
+  --div-pos: #d85a30;
+  /* pivot heat cells: a clay ramp over the card (text stays --text) */
+  --heat-1: rgba(216, 90, 48, 0.08);
+  --heat-2: rgba(216, 90, 48, 0.16);
+  --heat-3: rgba(216, 90, 48, 0.26);
+  --heat-4: rgba(216, 90, 48, 0.38);
+  --heat-5: rgba(216, 90, 48, 0.5);
 
   /* code (SQL editor, SQL blocks): on the card */
   --code-bg: #f7f6f4;
@@ -134,10 +149,20 @@
   --glow: inset 0 1px 0 var(--top-light), inset 0 0 0 1px var(--border-strong), 0 2px 6px rgba(30, 24, 20, 0.06), 0 24px 44px -24px var(--accent-glow);
   --glow-border: rgba(238, 82, 48, 0.5);
 
-  /* type: Urbanist everywhere (tabular numbers); JetBrains Mono only for SQL / code / results */
-  --font-ui: "Urbanist Variable", "Urbanist", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-ui);
-  --font-mono: var(--font-ui); /* numbers and small labels: Urbanist with tabular-nums */
+  /* type (Part 20, scale "B" of design/vita-type-proposals.html): Urbanist 500 for page titles,
+     card titles, key figures; Inter 400 / 500 for the interface, tables, axes, body; JetBrains
+     Mono only for SQL / code / query text. All bundled (@fontsource), tabular figures, 600 max. */
+  --font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Urbanist Variable", "Urbanist", var(--font-ui);
+  --font-mono: var(--font-ui); /* numbers and small labels: Inter with tabular-nums */
+  /* the type scale: size / line height */
+  --type-page-title: 500 36px/1.1 var(--font-display);
+  --type-key-figure: 500 32px/1 var(--font-display);
+  --type-card-title: 500 18px/1.3 var(--font-display);
+  --type-body: 400 15px/1.6 var(--font-ui);
+  --type-table: 400 14px/1.5 var(--font-ui);
+  --type-meta: 400 12px/1.4 var(--font-ui);
+  --type-code: 400 13px/1.6 var(--font-code);
   --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 
   /* shape */
@@ -154,7 +179,7 @@
   --side-w: 248px;
   --rail-w: 84px;
 
-  /* motion (Ignara's GSAP eases as CSS) */
+  /* motion (the GSAP eases as CSS) */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* expo.out: slides, indicators */
   --ease-std: cubic-bezier(0.22, 1, 0.36, 1); /* hovers, fades */
   --ease-back: cubic-bezier(0.34, 1.56, 0.64, 1); /* back.out: dialogs and menus opening */
@@ -182,7 +207,7 @@
 
   --text: #f3f1ed;
   --text-2: #d4d2ce;
-  --text-muted: #aeaeb3; /* Ignara's #a4a4a9, lightened to keep 4.5:1 on card-3 */
+  --text-muted: #aeaeb3; /* keeps 4.5:1 on card-3 */
   --text-faint: #aeaeb3;
 
   --border: rgba(255, 255, 255, 0.06);
@@ -200,6 +225,7 @@
   --accent-soft: rgba(240, 85, 47, 0.17);
   --accent-glow: rgba(240, 70, 40, 0.42);
   --accent-strong: #ff7c4f;
+  --bar: #3f4147;
   --link: #ff8c62;
   --link-hover: #ffae8f;
   --focus-ring: var(--text);
@@ -225,18 +251,25 @@
   --info: #94bcf2;
   --info-bg: rgba(148, 188, 242, 0.13);
 
-  --series-1: #f0552f;
-  --series-2: #e8e6e1;
-  --series-3: #6fa6e3;
-  --series-4: #f0a040;
-  --series-5: #4fbf9f;
-  --series-6: #c08ad6;
-  --series-7: #8a8478;
-  --series-8: #ff7aa2;
-  --series-9: #a8c65a;
-  --series-10: #5fd0e0;
+  --series-1: #e8744a;
+  --series-2: #5b8fe0;
+  --series-3: #c9922e;
+  --series-4: #1fa896;
+  --series-5: #9b7bd6;
+  --series-6: #84a03c;
+  --series-7: #e5689a;
+  --series-8: #b8823f;
+  --series-other: #85888f;
   --data: #85888f;
-  --scale-low: #514345;
+  /* on the dark card the ramp starts near the card, so "more" still stands out more */
+  --seq-1: #4d3128;
+  --seq-2: #7a3e27;
+  --seq-3: #b4532d;
+  --seq-4: #e8744a;
+  --seq-5: #f0997b;
+  --div-neg: #5b8fe0;
+  --div-mid: #55575c;
+  --div-pos: #e8744a;
   --chart-grid: rgba(255, 255, 255, 0.07);
 
   --code-bg: #2f3135;

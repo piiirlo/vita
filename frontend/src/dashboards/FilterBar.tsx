@@ -25,6 +25,7 @@ import {
   type FilterValues,
 } from "./filters.ts";
 import type { DatasetCache } from "./tileData.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 type Props = {
   defs: DashboardFilterDef[];
@@ -380,7 +381,7 @@ function ValuesPicker({
           {error}
         </p>
       ) : options === null ? (
-        <span className="skeleton dfilter-skeleton" role="status" aria-label="Loading values" />
+        <GrowLoader size="sm" label="Loading values" showLabel={false} className="dfilter-skeleton" />
       ) : (
         <ul className="dfilter-options" aria-label={`${filterLabel(def)} values`}>
           {[...extra, ...shown].map((v) => (

@@ -17,7 +17,9 @@ const dataset: Dataset = {
     { ...DATASET.columns[1]!, id: 51, name: "country", label: "Country", value_labels: { Yugoslavia: "Serbia" } },
   ],
 };
-const COLORS = ["#c1", "#c2", "#c3", "#c4", "#c5", "#c6", "#c7", "#c8", "#c9", "#c10"];
+const COLORS = ["#c1", "#c2", "#c3", "#c4", "#c5", "#c6", "#c7", "#c8"];
+/** The Vita palette as the chart sees it: 8 colors, a gray "Other", the clay ramp, ink / gray / clay. */
+const PALETTE = { categorical: COLORS, other: "#other", sequential: ["#s1", "#s2", "#s3", "#s4", "#s5"], diverging: ["#neg", "#mid", "#pos"] as [string, string, string] };
 const TOKENS = { text: "#111111", surface: "#ffffff", tint: "#eeeeee", border: "#cccccc", accent: "#ff5a22" };
 
 function result(columns: string[], rows: unknown[][], extra: Partial<ChartDataResult> = {}): ChartDataResult {
@@ -93,13 +95,13 @@ describe("heatmap", () => {
     const days = heatmapAxis(rows, "created_at@day_of_week", dataset, null);
     expect(days.labels).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
     expect(heatmapAxis(rows, "created_at@hour_of_day", dataset, null).labels).toHaveLength(24);
-    const { option } = heatmapOption(state, rows, dataset, { colors: ["#f0541c", "#6e7d2e", "#3e4b1d"], tokens: TOKENS });
+    const { option } = heatmapOption(state, rows, dataset, { colors: COLORS, palette: PALETTE, tokens: TOKENS });
     const series = (option.series as { data: unknown[] }[])[0]!;
     expect(series.data).toEqual([
       [8, 0, 2],
       [23, 6, 5],
     ]);
-    expect(option.visualMap).toMatchObject({ min: 2, max: 5, inRange: { color: ["#eeeeee", "#6e7d2e", "#3e4b1d"] } });
+    expect(option.visualMap).toMatchObject({ min: 2, max: 5, inRange: { color: ["#s1", "#s2", "#s3", "#s4", "#s5"] } });
   });
 
   it("puts an axis of dates in order even when rows are sorted by the other dimension", () => {
@@ -130,11 +132,11 @@ describe("heatmap", () => {
     expect(cells[0]).toEqual([0, 0, 1]);
   });
 
-  it("orders the color scale by contrast with the card", () => {
-    // Light theme: olive, then dark olive (more contrast) for the highest values.
-    expect(scaleColors({ colors: ["#f0541c", "#6e7d2e", "#3e4b1d"], tokens: { tint: "#eaeee9", surface: "#ffffff" } })).toEqual(["#eaeee9", "#6e7d2e", "#3e4b1d"]);
-    // Dark theme: the bright olive stands out more on the dark card.
-    expect(scaleColors({ colors: ["#ff5a22", "#b5c566", "#6f8235"], tokens: { tint: "#0b0d07", surface: "#171c0f" } })).toEqual(["#0b0d07", "#6f8235", "#b5c566"]);
+  it("uses the clay ramp, or ink / gray / clay when values cross zero (never red / green)", () => {
+    expect(scaleColors({ palette: PALETTE }, 2, 5)).toEqual(["#s1", "#s2", "#s3", "#s4", "#s5"]);
+    expect(scaleColors({ palette: PALETTE }, -3, 5)).toEqual(["#neg", "#mid", "#pos"]);
+    expect(scaleColors({ palette: PALETTE }, 0, 5)).toEqual(["#s1", "#s2", "#s3", "#s4", "#s5"]);
+    expect(scaleColors({})).toBeUndefined();
   });
 });
 

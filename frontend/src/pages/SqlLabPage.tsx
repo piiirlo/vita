@@ -407,13 +407,15 @@ export default function SqlLabPage() {
     return (
       <div className="page-pad">
         <EmptyState
-          title="SQL Lab needs a database connection first"
+          title="Connect a database to write SQL"
           action={
             <Link to={projectPath("/connections/new")} className="button primary">
               Add a connection
             </Link>
           }
-        />
+        >
+          SQL Lab runs read-only queries on the project's databases.
+        </EmptyState>
       </div>
     );
   }

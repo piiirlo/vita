@@ -33,7 +33,8 @@ type Props = {
   onQuery(patch: Partial<ChartQuery>): void;
 };
 
-const SERIES_COLOR_NAMES = ["orange", "olive", "dark olive", "slate blue", "ochre", "violet", "teal", "berry", "stone", "night blue"];
+/** The Vita palette in order (--series-1..8; charts/palette.ts). */
+const SERIES_COLOR_NAMES = ["clay", "ink blue", "ochre", "teal", "plum", "olive", "rose", "umber"];
 
 /** The look of a chart, grouped like the Data panel: Labels & numbers, Colors, Axes & legend,
  * Layout. Nothing here queries the database (except the trend line and the comparison, which
@@ -445,7 +446,7 @@ const TONES: { value: GaugeTone; label: string }[] = [
   { value: "success", label: "Green" },
 ];
 
-/** Lollipop (Ignara's stem and bead, the default for one series) or classic bars, and the
+/** Lollipop (stem and bead, the default for one series) or classic bars, and the
  * lollipop's target line. */
 function BarStyle({ display, single, onDisplay }: { display: DisplayOptions; single: boolean; onDisplay(p: Partial<DisplayOptions>): void }) {
   const style = display.bar_style ?? "lollipop";

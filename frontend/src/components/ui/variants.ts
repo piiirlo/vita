@@ -1,5 +1,5 @@
 /** Class recipes shared by the UI primitives (kept out of the component files so React
- * fast refresh keeps working). The Ignara look: hairlines are inset shadows, not borders. */
+ * fast refresh keeps working). The Vita look: hairlines are inset shadows, not borders. */
 import { cva } from "class-variance-authority";
 import { cn } from "../../lib/cn.ts";
 
@@ -20,7 +20,7 @@ export const buttonVariants = cva(
         secondary: "bg-surface text-text shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-surface-2",
         ghost: "bg-transparent text-muted hover:bg-surface-3 hover:text-text",
         danger: "bg-surface text-danger shadow-[inset_0_0_0_1px_var(--danger-border)] hover:bg-danger-bg",
-        // Ink on the page (Ignara's dark button).
+        // Ink on the page (dark button).
         inverse: "bg-inverse text-inverse-fg hover:brightness-110",
       },
       size: {

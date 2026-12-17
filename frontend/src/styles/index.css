@@ -12,6 +12,7 @@
 @import "react-resizable/css/styles.css" layer(vendor);
 
 @import "@fontsource-variable/urbanist/wght.css" layer(base);
+@import "@fontsource-variable/inter/wght.css" layer(base);
 @import "@fontsource-variable/jetbrains-mono/wght.css" layer(base);
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
@@ -22,7 +23,7 @@
 @import "./setup.css" layer(base);
 @import "./filters.css" layer(base);
 @import "./shell.css" layer(base);
-@import "./ignara.css" layer(base);
+@import "./vita.css" layer(base);
 @import "./components.css" layer(components);
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

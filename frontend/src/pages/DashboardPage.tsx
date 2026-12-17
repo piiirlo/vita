@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpToLine, Mail, Plus, RefreshCw, Share2, Type } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
@@ -20,8 +20,7 @@ import ScheduleDialog from "../schedules/ScheduleDialog.tsx";
 import { CACHE_TTLS } from "../charts/load.ts";
 import { Button } from "../components/ui/button.tsx";
 import { TitleText } from "../shell/PageHeader.tsx";
-import { AuthContext } from "../auth/auth.ts";
-import { motionOn } from "../motion/ignara.ts";
+import { motionOn } from "../motion/vita.ts";
 import AddChartDialog from "../dashboards/AddChartDialog.tsx";
 import ChartTile from "../dashboards/ChartTile.tsx";
 import DashboardGrid from "../dashboards/DashboardGrid.tsx";
@@ -63,6 +62,7 @@ import EmptyState from "../components/EmptyState.tsx";
 import { projectPath } from "../projects/paths.ts";
 import { atLeast, useRole } from "../projects/roles.ts";
 import { useCrumbTitle } from "../projects/projectContext.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 type Draft = { name: string; layout: DashboardTile[]; filters: DashboardFilterDef[] };
 
@@ -96,8 +96,6 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
   const narrow = useMediaQuery(NARROW_QUERY);
   const pageVisible = usePageVisible();
   const now = useNow(15_000);
-  const auth = useContext(AuthContext);
-  const user = auth?.state.status === "authenticated" ? auth.state.user.username : null;
 
   // One request queue and dataset cache per dashboard page.
   const queue = useRef(new RequestQueue(MAX_PARALLEL_TILES)).current;
@@ -363,21 +361,11 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
       </div>
     );
   }
-  // Same shape as the loaded page (header + tile grid), so nothing jumps when it arrives.
+  // The Grow loader while the dashboard itself loads (each tile then loads on its own).
   if (!dashboard)
     return (
-      <div className="dashboard-page" role="status" aria-label="Loading dashboard">
-      <header className="dash-header">
-          <div className="dash-heading">
-            <span className="skeleton" style={{ width: 140, height: 12 }} />
-            <span className="skeleton" style={{ width: 280, height: 34, marginTop: 6 }} />
-          </div>
-        </header>
-        <div className="dash-loading-grid">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className="skeleton" />
-          ))}
-        </div>
+      <div className="dashboard-page dash-loading">
+        <GrowLoader label="Loading the dashboard" />
       </div>
     );
 
@@ -412,9 +400,7 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
       />
     );
 
-  // Ignara's page head: a greeting, the big title, one line about the page, the date.
-  const hour = new Date(now).getHours();
-  const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}${user ? `, ${user}` : ""}`;
+  // The page head: the title (it names the context; no greeting), one line about the page.
   const chartCount = tiles.filter((t) => t.type === "chart").length;
   const summary =
     dashboard.description ||
@@ -434,7 +420,6 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
       )}
       <header className="dash-header">
         <div className="dash-heading">
-          {!editing && <span className="dash-greeting">{greeting}</span>}
           {/* In a project the breadcrumbs say where this is. */}
           {(!inProject || editing) && sharedId === undefined && (
             <span className="eyebrow">
@@ -593,7 +578,7 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
       <DashboardContext.Provider value={context}>
         {tiles.length === 0 ? (
           editing ? (
-            <EmptyState title="This dashboard is empty">Use “Add chart” and “Add text” above.</EmptyState>
+            <EmptyState title="Add the first chart">Use “Add chart” and “Add text” above.</EmptyState>
           ) : (
             <div className="empty-dash">
               <strong>This dashboard is empty</strong>

@@ -8,6 +8,7 @@ import type { DrawContext } from "../options.ts";
 import { loadWorld } from "./loadWorld.ts";
 import { countryRawValues, unmatchedNotice, worldMapOption, worldMatch } from "./worldMap.ts";
 import { countrySelection, type OnCrossSelect } from "../crossSelect.ts";
+import GrowLoader from "../../components/GrowLoader.tsx";
 
 export default function WorldMapView({
   state,
@@ -60,7 +61,7 @@ export default function WorldMapView({
       {ready ? (
         <EChart option={option} onItemClick={onItemClick} label={`World map of ${metric ? metricLabel(metric, dataset) : ""}: ${match.values.size} countries`} />
       ) : (
-        <div className="skeleton map-skeleton" role="status" aria-label="Loading the map" />
+        <GrowLoader size="sm" label="Loading the map" className="map-skeleton" />
       )}
       {notice && (
         <p className="chart-notice" role="note" data-testid="map-unmatched">

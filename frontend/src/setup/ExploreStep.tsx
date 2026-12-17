@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getSchemaDiagram, listSchemas, type SchemaDiagram } from "../api.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { errorText } from "../datasets/format.ts";
 import type { SetupDraft } from "./draft.ts";
 import { fileDiagram } from "./fileDiagram.ts";
@@ -66,7 +66,7 @@ export default function ExploreStep({ draft, onChange, onDiagram }: Props) {
   }, [isFile, draft.connectionId, draft.uploadDatasetId, draft.schema]);
 
   if (error) return <ErrorAlert>{error}</ErrorAlert>;
-  if (!diagram) return <SkeletonLines lines={4} label="Reading the tables…" className="max-w-xl" />;
+  if (!diagram) return <GrowLoader label="Reading the tables…" className="max-w-xl" />;
 
   const table = diagram.tables.find((t) => t.name === draft.table) ?? diagram.tables[0];
   const setMark = (column: string, patch: Partial<{ time: boolean; group: boolean }>) => {

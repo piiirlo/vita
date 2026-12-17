@@ -1,10 +1,16 @@
-# Ignara design language, for Vita (Part 16, round 1)
+# Vita design language (Part 16; identity updated in Part 20)
 
-Source: `C:\Projects\ignara-study\ignara-readable` (index.html, index-D00nK7kU.css, overview /
-settings CSS, GSAP calls in index-*.js). **License note:** every file there says "© 2026 Hasib
-(OVERSHOOT). All rights reserved. Licensed, not sold", and the preview has a "Buy this template" link.
-Round 2 re-implements the *look* in Vita's own code (tokens, our components). It copies no
-Ignara CSS or JS. Before shipping, make sure your license covers the design.
+**Part 20 overrides** (`design/vita-type-proposals.html`): the logo (wordmark and three rising bars),
+Urbanist 500 for titles / key figures and Inter for the UI (max weight 600, sentence case, no
+uppercase tracked labels), the Vita chart palette (`frontend/src/charts/palette.ts`), the Grow
+loader instead of skeletons, and empty states with the still bars. Where this file disagrees,
+Part 20 wins.
+
+Provenance (kept on purpose, see the Part 20 report): the Part 16 look was studied from a licensed
+commercial template, read-only at `C:\Projects\ignara-study\ignara-readable`. **License note:**
+every file there says "© 2026 Hasib (OVERSHOOT). All rights reserved. Licensed, not sold". Vita
+re-implements the look in its own code (tokens, our components) and copies none of its CSS or JS.
+Before shipping, make sure your license covers the design.
 
 ## Character
 Charcoal and ember. The surfaces are soft, warm neutrals stacked in layers (bg → side → card → card-2/3).
@@ -71,7 +77,7 @@ The sliding indicators use CSS transitions on `transform` and `width`, measured 
   - A dark **"New" button**: `--thumb`, 46px, radius 15, with a kbd hint.
   - Uppercase group labels, and nav items (44px, radius 14, 600). The **active item has the gradient pill** with accent-ink text and glow.
   - Counts as small badges.
-  - A footer group, and a bottom "today" card (Ignara's goal ring).
+  - A footer group, and a bottom "today" card (a goal ring).
 - **761-1279px:** the sidebar becomes an icon rail, with dots in place of counts.
 - **≤760px:** a floating bottom tab bar (10px inset, radius 24, 5 items, gradient pill).
 - **Top bar:** sticky, on `--bg`. It has a 44px search capsule (radius 14, kbd ⌘K), the date, 42px icon buttons (radius 13) and a "me" chip (avatar + name, 46px).
@@ -95,11 +101,11 @@ The sliding indicators use CSS transitions on `transform` and `width`, measured 
 - **Menus and popovers:** `--panel`, radius 16, padding 6. Items are 38px, radius 10, hover `--card-3`. Uppercase labels and 1px separators. Danger items are bad-colored.
 - **Toasts:** bottom center, **inverted** (ink background, bg text), radius 15, with a colored icon and the action as a translucent button.
 - **Empty states:** centered, with a 52px icon tile (radius 16, `--card-2`), a 15/600 title and a muted line (≤36ch).
-- **Loading:** no spinners. Ignara has no skeleton class, so we keep our skeleton but in `--card-2` → `--card-3` with a calm shimmer.
+- **Loading:** no spinners. (Part 20: the Grow loader everywhere; static bars with reduced motion.)
 - **KPI tiles:** 128px min, 22/600 value, 12.5 muted label, and a delta pill. The **"ember" hero tile** uses the gradient with white text at 34px.
 
-## Ignara screen → Vita screen
-| Ignara | Vita |
+## Template screen → Vita screen
+| Template | Vita |
 |---|---|
 | Overview: KPI row + main chart + side column (`1fr 340px`) | Dashboard view (tiles = cards; the big number = KPI tile, optional ember hero) and Project page |
 | Sales and takings charts | Chart cards, ECharts themed with c1..c6, `--data`, hairline grid |
@@ -108,15 +114,15 @@ The sliding indicators use CSS transitions on `transform` and `width`, measured 
 | Finder (⌘K) | Command palette |
 | Events (calendar) / wallet / bonus / help | No equivalent (not ported) |
 
-## What Vita has and Ignara doesn't, in the same language
+## What Vita has beyond the template, in the same language
 - **SQL Lab:** the editor sits in a `card--flush` with a toolbar row of `btn--sm` and a primary Run with a kbd hint.
   Monaco uses bg `--card`, line highlight `--well`, selection `--accent-soft`, keywords `--accent-text`, strings `--good`, numbers `--info`, comments `--muted`.
-  Results use the table style with sticky th on `--card`. Keep **JetBrains Mono for SQL and result cells only**, since Ignara has no mono.
+  Results use the table style with sticky th on `--card`. Keep **JetBrains Mono for SQL and result cells only**.
 - **Chart editor:** a sticky `--side`-toned side panel with Data / Customize as accent-underline tabs. Sections are cards with 15/600 heads. The column palette uses chips, the type gallery uses selectable cards (selected = accent ring + soft fill), and the preview is a card.
 - **Dashboard edit mode:** a dashed `--line-2` grid ghost, and the placeholder in `--accent-soft` with an accent hairline. Resize handles are 8px ink dots, and the edit toolbar is a floating panel.
 - **Filter bar:** a row of chips (the filter name with its value in ink), popovers as `.pop` panels. Cross-filter chips use `tone--accent` with ×, and Reset is a ghost button.
-- **Project folders (Home):** cards with a 48px colored monogram tile (Ignara's `.mono` color-mix), counts as badges, and the hover lift. "New project" is the dark `--thumb` button.
-- **Setup wizard:** Ignara's `.steps` (numbered dots on a line-2 bar, accent for done and current) above a single centered card (760px max), with the footer actions right-aligned.
+- **Project folders (Home):** cards with a 48px colored monogram tile (a color-mix), counts as badges, and the hover lift. "New project" is the dark `--thumb` button.
+- **Setup wizard:** Stepper (numbered dots on a line-2 bar, accent for done and current) above a single centered card (760px max), with the footer actions right-aligned.
 - **Schema diagram:** table cards in `--card` with hairlines, PK / FK as pills, edges in `--data`, and the focused path in accent.
 - **Upload preview:** the table style. Bad cells get a `--warn-soft` fill with a dashed warn outline, and the adjust panel is the drawer.
 - **Pivot / heatmap scales:** Vita's 5 heat levels become an ember ramp built from `--accent-soft` up to `--accent` (light) and the same in dark, keeping `--ink` at 4.5:1.
@@ -126,4 +132,4 @@ The sliding indicators use CSS transitions on `transform` and `width`, measured 
 - **Will need small nudges:** muted on `--card-3` is 4.38 (light) and 4.11 (dark). Darken light muted to about #5f6066 and lighten dark muted to about #aeaeb3.
 - White on accent is 3.57, so the ember hero uses big text only (≥24px).
 - The accent as a UI part on card is 3.30 / 3.75, which is fine at 3:1.
-- Chart series: Ignara has 6. Vita needs 10, each with CIEDE2000 ≥15, so I'll add 4 in the same family (plum, olive, slate blue, sand) and run the check.
+- Chart series: Part 20 replaced them with the Vita palette (8 colors + a gray Other; `npm run check:contrast`).

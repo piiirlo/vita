@@ -73,3 +73,18 @@ export function categoryLabel(value: unknown, grain: AxisGrain | null = null): s
   if (grain) return formatBucket(value, grain);
   return String(value);
 }
+
+/** What a change compares to, named (Part 20: "+12% vs Nov 2026"): a whole year, quarter or
+ * month by its name, else the dates. Range ends are inclusive days ("YYYY-MM-DD"). */
+export function comparedTo(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start || !end) return "the period before";
+  const [sy, sm, sd] = start.slice(0, 10).split("-").map(Number) as [number, number, number];
+  const [ey, em, ed] = end.slice(0, 10).split("-").map(Number) as [number, number, number];
+  const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const wholeMonths = sd === 1 && ed === lastDay(ey, em);
+  const months = (ey - sy) * 12 + (em - sm) + 1;
+  if (wholeMonths && months === 12 && sm === 1) return String(sy);
+  if (wholeMonths && months === 3 && (sm - 1) % 3 === 0) return `Q${(sm - 1) / 3 + 1} ${sy}`;
+  if (wholeMonths && months === 1) return formatBucket(start.slice(0, 10), "month");
+  return `${formatBucket(start.slice(0, 10), "day")} – ${formatBucket(end.slice(0, 10), "day")}`;
+}

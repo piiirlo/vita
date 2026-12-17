@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { onReducedMotionChange, prefersReducedMotion } from "./ignara.ts";
+import { onReducedMotionChange, prefersReducedMotion } from "./vita.ts";
 
 /** Whether the user prefers reduced motion (live). */
 export function useReducedMotion(): boolean {

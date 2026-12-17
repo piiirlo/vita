@@ -5,9 +5,9 @@ import { incompleteBuckets, metricFormatter, type Coverage } from "./display.ts"
 import { isGrain, isTimePart, PART_DOMAIN, splitDim } from "./dimensions.ts";
 import { formatNumber, toNumber } from "./format.ts";
 import { columnLabel, dimensionLabel, metricLabel, metricName, type ChartState } from "./model.ts";
-import { readableOn } from "./moreCharts.ts";
 import { seriesLabel, toneColors, type DrawContext } from "./options.ts";
 import { colorRules, ruleFor, ruleMarker, ruledItem } from "./colorRules.ts";
+import { assignSlots } from "./palette.ts";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const columnIndex = (result: ChartDataResult, name: string) => result.columns.findIndex((c) => c.name === name);
@@ -22,23 +22,18 @@ function compareValues(a: unknown, b: unknown): number {
   return String(a).localeCompare(String(b), undefined, { numeric: true });
 }
 
-/** Low -> high colors of a continuous scale: from the sunken surface to the two olives,
- * ordered by contrast with the card so "more" always stands out more (both themes). */
-export function scaleColors(ctx: DrawContext): string[] | undefined {
-  // Ignara's heat scale: 10% ember over card-3 up to the full accent.
-  if (ctx.tokens?.scaleLow && ctx.tokens.accent) return [ctx.tokens.scaleLow, ctx.tokens.accent];
-  const [, olive, darkOlive] = ctx.colors ?? [];
-  // The faint olive tint (--heat-2): "a little" reads as a little, never as "no data" (which
-  // stays the plain card color).
-  const low = ctx.tokens?.tint;
-  if (!low || !olive || !darkOlive) return undefined;
-  const surface = ctx.tokens?.surface;
-  const strongest = readableOn(surface, [olive, darkOlive]);
-  return strongest === olive ? [low, darkOlive, olive] : [low, olive, darkOlive];
+/** Low -> high colors of a continuous scale (the Vita palette): the clay ramp, light to dark;
+ * when the values cross zero, the diverging scale (ink blue / gray / clay, never red / green).
+ * "No data" stays the plain card color, so the faintest value still reads as "some". */
+export function scaleColors(ctx: DrawContext, min?: number, max?: number): string[] | undefined {
+  const palette = ctx.palette;
+  if (!palette) return undefined;
+  if (min !== undefined && max !== undefined && min < 0 && max > 0) return [...palette.diverging];
+  return [...palette.sequential];
 }
 
 function visualMap(min: number, max: number, format: (v: unknown) => string, ctx: DrawContext) {
-  const colors = scaleColors(ctx);
+  const colors = scaleColors(ctx, min, max);
   return {
     type: "continuous" as const,
     min,
@@ -147,7 +142,7 @@ export function heatmapOption(
         label: state.display.value_labels
           ? {
               show: true,
-              fontSize: 11,
+              fontSize: 12,
               formatter: (p: unknown) => format((p as { value: [number, number, number] }).value[2]),
               ...(edge ? { color: edge, textBorderColor: ctx.tokens?.surface, textBorderWidth: 2 } : {}),
             }
@@ -216,15 +211,19 @@ export function scatterOption(state: ChartState, result: ChartDataResult, datase
   };
   const palette = ctx.colors?.filter(Boolean) ?? [];
   const showLegend = Boolean(series) && (state.display.legend ?? "top") !== "none";
-  // Palette colors in order, skipping the stone one (Other's); or the group's own color.
-  const groupColor = (i: number) => palette[i >= 8 ? i + 1 : i];
+  // Each group keeps its color when others are filtered away (the color follows the value);
+  // "Other" is the gray.
+  const groupSlots = assignSlots(ctx.colorScope, groups.filter((g) => g !== "Other"));
+  let at = 0;
+  const slotOfGroup = groups.map((g) => (g === "Other" ? -1 : (groupSlots[at++] ?? -1)));
   // Conditional colors on the y value (with ▲ / ▼ and the value as the point's label).
   const rules = ym ? colorRules(state.display) : [];
   const tones = toneColors(ctx);
   const out: SeriesOption[] = groups.map((group, i) => {
     const other = group === "Other";
     const picked = state.display.series_colors?.[group];
-    const color = palette.length ? (other ? palette[8 % palette.length] : picked ? palette[picked - 1] : groupColor(i % 9)) : undefined;
+    const slot = slotOfGroup[i] ?? -1;
+    const color = palette.length ? (other ? ctx.palette?.other : picked ? palette[picked - 1] : slot < 0 ? ctx.palette?.other : palette[slot]) : undefined;
     return {
       type: "scatter",
       name: group || (ym ? metricLabel(ym, dataset) : ""),
@@ -238,14 +237,14 @@ export function scatterOption(state: ChartState, result: ChartDataResult, datase
           return {
             ...point,
             itemStyle: { opacity: 1, ...(tone ? { color: tone } : {}) },
-            label: { show: true, position: "top" as const, fontSize: 11, formatter: `${ruleMarker(rule)} ${fy(p.y)}`, ...(ctx.labelColor ? { color: ctx.labelColor } : {}) },
+            label: { show: true, position: "top" as const, fontSize: 12, formatter: `${ruleMarker(rule)} ${fy(p.y)}`, ...(ctx.labelColor ? { color: ctx.labelColor } : {}) },
           };
         }),
       // "Other" sits underneath, quieter.
       z: other ? 1 : 2,
       itemStyle: { opacity: other ? 0.45 : 0.8, ...(color ? { color } : {}) },
       emphasis: { focus: "series" as const, itemStyle: { opacity: 1 } },
-      label: state.display.value_labels ? { show: true, position: "top" as const, fontSize: 11, formatter: "{b}", ...(ctx.labelColor ? { color: ctx.labelColor } : {}) } : undefined,
+      label: state.display.value_labels ? { show: true, position: "top" as const, fontSize: 12, formatter: "{b}", ...(ctx.labelColor ? { color: ctx.labelColor } : {}) } : undefined,
     };
   });
   const titles = state.display.axis_titles !== false;
@@ -375,7 +374,7 @@ export function histogramOption(state: ChartState, result: ChartDataResult, data
         barCategoryGap: "6%",
         ...(color ? { itemStyle: { color, borderRadius: [2, 2, 0, 0] } } : { itemStyle: { borderRadius: [2, 2, 0, 0] } }),
         label: state.display.value_labels
-          ? { show: true, position: "top" as const, fontSize: 11, formatter: (p: { value: unknown }) => format(p.value), ...(ctx.labelColor ? { color: ctx.labelColor } : {}) }
+          ? { show: true, position: "top" as const, fontSize: 12, formatter: (p: { value: unknown }) => format(p.value), ...(ctx.labelColor ? { color: ctx.labelColor } : {}) }
           : undefined,
       },
     ],

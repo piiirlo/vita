@@ -22,7 +22,9 @@ const dataset: Dataset = {
   ...DATASET,
   columns: DATASET.columns.map((c) => (c.name === "channel" ? { ...c, value_labels: { web: "Website" } } : c)),
 };
-const COLORS = ["#c1", "#c2", "#c3", "#c4", "#c5", "#c6", "#c7", "#c8", "#c9", "#c10"];
+const COLORS = ["#c1", "#c2", "#c3", "#c4", "#c5", "#c6", "#c7", "#c8"];
+/** The Vita palette as the chart sees it: 8 colors, a gray "Other", the clay ramp, ink / gray / clay. */
+const PALETTE = { categorical: COLORS, other: "#other", sequential: ["#s1", "#s2", "#s3", "#s4", "#s5"], diverging: ["#neg", "#mid", "#pos"] as [string, string, string] };
 const TOKENS = { text: "#text", muted: "#muted", border: "#track", band: "#band", danger: "#red", warning: "#amber", success: "#green", accent: "#orange", surface: "#card" };
 
 function result(columns: string[], rows: unknown[][], extra: Partial<ChartDataResult> = {}): ChartDataResult {
@@ -198,10 +200,10 @@ describe("treemap", () => {
       ["Other", 5, 5, true],
     ]);
     expect(tree[0]!.children!.map((c) => c.name)).toEqual(["Website", "store"]); // value labels
-    const option = treemapOption({ ...two, display: { series_labels: { paid: "Paid" } } }, rows, dataset, { colors: COLORS, total });
+    const option = treemapOption({ ...two, display: { series_labels: { paid: "Paid" } } }, rows, dataset, { colors: COLORS, palette: PALETTE, total });
     const data = (option.series as { data: { name: string; itemStyle?: { color: string } }[] }[])[0]!.data;
     expect(data.map((d) => d.name)).toEqual(["Paid", "open", "Other"]);
-    expect(data.map((d) => d.itemStyle?.color)).toEqual(["#c1", "#c2", "#c9"]);
+    expect(data.map((d) => d.itemStyle?.color)).toEqual(["#c1", "#c2", "#other"]);
   });
 
   it("tooltips of outer boxes show their real value (an average isn't the sum of its parts)", () => {

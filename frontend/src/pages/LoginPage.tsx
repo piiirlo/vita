@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { ApiError, login } from "../api.ts";
 import { safeNext, useAuth } from "../auth/auth.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
-import { shake } from "../motion/ignara.ts";
+import { VitaWordmark } from "../brand/Logo.tsx";
+import { shake } from "../motion/vita.ts";
 
 export default function LoginPage() {
   usePageTitle("Log in");
@@ -16,7 +18,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const card = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string | null>(null);
-  // A refused login shakes the card (Ignara's "no").
+  // A refused login shakes the card ("no").
   useEffect(() => {
     if (error) shake(card.current);
   }, [error]);
@@ -68,17 +70,11 @@ export default function LoginPage() {
   return (
     <div className="login-page">
       <form ref={card} className="card form login-card" onSubmit={(e) => void submit(e)} aria-label="Log in">
-        {busy && <span className="scan-line" aria-hidden />}
-        <div className="login-brand">
-          <span className="login-logo" aria-hidden>
-            V
-          </span>
-          Vita
-        </div>
-        <span className="eyebrow">Welcome back</span>
+        <VitaWordmark className="login-wordmark" />
+        <p className="login-lede">Your team's databases, as dashboards and scheduled reports</p>
         <h1 className="login-title">Log in</h1>
         {state.status === "anonymous" && state.expired && !error && (
-          <p className="alert alert-warning">Your session has ended. Please log in again.</p>
+          <p className="alert alert-warning">Your session ended. Log in again to go on.</p>
         )}
         {error && (
           <p className="alert alert-error" role="alert">
@@ -87,7 +83,7 @@ export default function LoginPage() {
           </p>
         )}
         <label>
-          Username
+          Email or username
           <input name="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
         </label>
         <label>
@@ -101,7 +97,7 @@ export default function LoginPage() {
           />
         </label>
         <button type="submit" className="primary login-submit" disabled={busy || secondsLeft > 0}>
-          {busy ? "Logging in…" : "Log in"}
+          {busy ? <GrowLoader size="sm" label="Logging in…" className="login-busy" /> : "Log in"}
         </button>
       </form>
     </div>

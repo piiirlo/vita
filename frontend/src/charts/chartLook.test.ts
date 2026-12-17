@@ -1,13 +1,13 @@
 import type { EChartsOption } from "echarts";
 import { describe, expect, it } from "vitest";
-import { ignaraStyle, withAlpha } from "./ignaraStyle.ts";
+import { chartLook, withAlpha } from "./chartLook.ts";
 
 type S = Record<string, unknown>;
 const series = (o: EChartsOption) => (o as { series: S[] }).series;
 
-describe("ignaraStyle", () => {
+describe("chartLook", () => {
   it("draws lines smooth, with a fading gradient under an area and a ringed hover dot", () => {
-    const out = ignaraStyle(
+    const out = chartLook(
       { series: [{ type: "line", data: [1, 2], areaStyle: { opacity: 0.22 }, itemStyle: { color: "#ee5230" }, lineStyle: { color: "#ee5230" } }] },
       { surface: "#f7f6f4" },
       true,
@@ -21,7 +21,7 @@ describe("ignaraStyle", () => {
   });
 
   it("rounds bar tops, staggers them in, and keeps their own styles", () => {
-    const out = ignaraStyle(
+    const out = chartLook(
       { xAxis: { type: "category" }, yAxis: { type: "value" }, series: [{ type: "bar", data: [1, 2, 3, 4], itemStyle: { color: "#9a9ca2", borderType: "dashed" } }] },
       {},
       true,
@@ -32,8 +32,8 @@ describe("ignaraStyle", () => {
     expect([delay(0), delay(2)]).toEqual([200, 450]);
   });
 
-  it("horizontal bars are Ignara's rails (10px, on a track); stacked bars stay square", () => {
-    const out = ignaraStyle(
+  it("horizontal bars are Vita's rails (10px, on a track); stacked bars stay square", () => {
+    const out = chartLook(
       { yAxis: { type: "category" }, xAxis: { type: "value" }, series: [{ type: "bar", data: [1] }, { type: "bar", stack: "a", data: [1] }] },
       {},
       true,
@@ -43,14 +43,14 @@ describe("ignaraStyle", () => {
   });
 
   it("adds no timings when motion is off", () => {
-    const out = ignaraStyle({ series: [{ type: "bar", data: [1] }] }, {}, false);
+    const out = chartLook({ series: [{ type: "bar", data: [1] }] }, {}, false);
     expect(series(out)[0]).not.toHaveProperty("animationDuration");
     expect(series(out)[0]).not.toHaveProperty("animationDelay");
   });
 
   it("draws one series of bars as lollipops: stems, beads (ember at or over the target), a target line", () => {
     const t = { data: "#888888", accent: "#ee5230", accentFrom: "#ff7b3a", accentTo: "#e5432c", surface3: "#e3e1de", text: "#1d1e21" };
-    const out = ignaraStyle({ xAxis: { type: "category" }, yAxis: { type: "value" }, series: [{ type: "bar", name: "Revenue", data: [10, 30, 20] }] }, t, false, {
+    const out = chartLook({ xAxis: { type: "category" }, yAxis: { type: "value" }, series: [{ type: "bar", name: "Revenue", data: [10, 30, 20] }] }, t, false, {
       lollipop: { target: 25, latest: true },
     });
     const [stems, beads] = series(out);
@@ -63,7 +63,7 @@ describe("ignaraStyle", () => {
   });
 
   it("turns a gauge into the dial: 44 ticks, the lit share in ember, the target as one ink tick", () => {
-    const out = ignaraStyle(
+    const out = chartLook(
       { series: [{ type: "gauge", min: 0, max: 100, data: [{ value: 50, name: "Revenue" }] }, { type: "gauge", data: [{ value: 80 }] }] },
       { surface3: "#e3e1de", accentFrom: "#ff7b3a", accentTo: "#e5432c" },
       false,

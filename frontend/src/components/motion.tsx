@@ -1,12 +1,12 @@
 /**
- * Motion rules (the Ignara look), see CLAUDE.md and motion/ignara.ts:
- * - GSAP with Ignara's exact settings; cards / rows / tiles enter through motion/PageReveal.
- * - Big numbers count up once, 1.2s power3.out (Ignara's count-ups).
+ * Motion rules (the Vita look), see CLAUDE.md and motion/vita.ts:
+ * - GSAP with its settings; cards / rows / tiles enter through motion/PageReveal.
+ * - Big numbers count up once, 1.2s power3.out (count-ups).
  * - prefers-reduced-motion (and tests) turn all of it off.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useInView } from "../dashboards/hooks.ts";
-import { bump, countTo, motionOn } from "../motion/ignara.ts";
+import { bump, countTo, motionOn } from "../motion/vita.ts";
 import { useReducedMotion } from "../motion/useReducedMotion.ts";
 
 /**

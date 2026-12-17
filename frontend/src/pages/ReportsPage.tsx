@@ -1,4 +1,4 @@
-import { BellRing, History, Mail, Pause, Play, Send } from "lucide-react";
+import { BellRing, History, Pause, Play, Send } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -13,6 +13,7 @@ import {
   type ScheduleRun,
 } from "../api.ts";
 import ConfirmDialog from "../components/ConfirmDialog.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import EmptyState from "../components/EmptyState.tsx";
 import { toast } from "../components/toast.ts";
 import { Button } from "../components/ui/button.tsx";
@@ -153,9 +154,9 @@ export default function ReportsPage() {
       {items === null && !error && <p className="muted">Loading…</p>}
 
       {items?.length === 0 && (
-        <EmptyState icon={Mail} title={canEdit ? "No reports or alerts yet" : "Nothing is sent to you yet"}>
+        <EmptyState title={canEdit ? "Send a dashboard on a schedule" : "Nothing is sent to you yet"}>
           {canEdit
-            ? 'Open a dashboard or a chart and pick "Schedule report", or set an alert on a number.'
+            ? "Open a dashboard or a chart and pick “Schedule report”, or set an alert on a number."
             : "Reports and alerts sent to you will be listed here."}
         </EmptyState>
       )}
@@ -201,10 +202,14 @@ export default function ReportsPage() {
                     <td>
                       {s.last_run ? (
                         <>
-                          <span className={s.last_run.status === "failed" ? "schedule-failed" : undefined}>
-                            {s.last_run.status === "failed" ? "Error: " : ""}
-                            {RUN_LABELS[s.last_run.status]}
-                          </span>
+                          {s.last_run.status === "queued" || s.last_run.status === "running" ? (
+                            <GrowLoader size="sm" label={RUN_LABELS[s.last_run.status]} />
+                          ) : (
+                            <span className={s.last_run.status === "failed" ? "schedule-failed" : undefined}>
+                              {s.last_run.status === "failed" ? "Error: " : ""}
+                              {RUN_LABELS[s.last_run.status]}
+                            </span>
+                          )}
                           <div className="muted small">{when(s.last_run.started_at)}</div>
                         </>
                       ) : (
@@ -225,7 +230,12 @@ export default function ReportsPage() {
                         <>
                           {!s.stopped_reason && (
                             <Button size="sm" variant="ghost" disabled={busy === s.id} onClick={() => void sendNow(s)}>
-                              <Send size={15} aria-hidden /> {s.kind === "alert" ? "Check now" : "Send now"}
+                              {busy === s.id ? (
+                                <GrowLoader size="sm" label="Queuing…" showLabel={false} />
+                              ) : (
+                                <Send size={15} aria-hidden />
+                              )}{" "}
+                              {s.kind === "alert" ? "Check now" : "Send now"}
                             </Button>
                           )}
                           {s.is_paused || s.stopped_reason ? (
@@ -316,8 +326,14 @@ function RunHistory({ runs }: { runs: ScheduleRun[] | null }) {
               {r.trigger === "manual" && <span className="muted small"> · by hand</span>}
             </td>
             <td className={r.status === "failed" ? "schedule-failed" : undefined}>
-              {r.status === "failed" ? "Error: " : ""}
-              {RUN_LABELS[r.status]}
+              {r.status === "queued" || r.status === "running" ? (
+                <GrowLoader size="sm" label={RUN_LABELS[r.status]} />
+              ) : (
+                <>
+                  {r.status === "failed" ? "Error: " : ""}
+                  {RUN_LABELS[r.status]}
+                </>
+              )}
             </td>
             <td>{r.message}</td>
           </tr>

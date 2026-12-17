@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Database, FileUp, SearchX } from "lucide-react";
+import { FileUp } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { listDatasets, type DatasetListItem } from "../api.ts";
 import DeleteDatasetDialog from "../datasets/DeleteDatasetDialog.tsx";
@@ -97,11 +97,10 @@ export default function DatasetsPage() {
 
       {datasets?.length === 0 &&
         (search.trim() ? (
-          <EmptyState icon={SearchX} title={`No datasets match “${search.trim()}”`}>Try a different word.</EmptyState>
+          <EmptyState title={`No datasets match “${search.trim()}”`}>Try a different word.</EmptyState>
         ) : (
           <EmptyState
-            icon={Database}
-            title="No datasets yet"
+            title="Add your first dataset"
             action={
               <Button asChild variant="primary">
                 <Link to={projectPath("/datasets/new")}>New dataset</Link>

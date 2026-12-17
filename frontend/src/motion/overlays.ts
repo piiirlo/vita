@@ -1,13 +1,13 @@
 /**
- * Overlay entrances with Ignara's GSAP settings (its modal, popover, finder and toast code).
+ * Overlay entrances with Vita's GSAP settings for modals, popovers, the palette and toasts.
  * Radix renders overlays in portals under <body>; one observer animates each as it mounts.
  * Exits stay CSS keyframes (styles/components.css: Radix waits for them before unmounting).
  * - modal / alert dialog: from 86% at the button that opened it, 0.5s back.out(1.5); scrim 0.3s
  * - menu / select / popover: 92% and 6px up, from its trigger side, 0.4s back.out(2)
- * - command palette (Ignara's finder): 18px up at 97%, 0.45s back.out(1.6)
+ * - command palette (finder): 18px up at 97%, 0.45s back.out(1.6)
  * - toast: 30px down at 94%, 0.5s back.out(1.8)
  */
-import { gsap, motionOn } from "./ignara.ts";
+import { gsap, motionOn } from "./vita.ts";
 
 let lastPointer: { x: number; y: number } | null = null;
 

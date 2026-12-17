@@ -1,4 +1,3 @@
-import { Compass } from "lucide-react";
 import { Link } from "react-router";
 import EmptyState from "../components/EmptyState.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
@@ -8,7 +7,6 @@ export default function NotFoundPage() {
   return (
     <div className="narrow-center">
       <EmptyState
-        icon={Compass}
         title="Page not found"
         action={
           <Link to="/dashboards" className="button primary">

@@ -3,7 +3,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, closeShared, errorText, openShared, type SharedBundle } from "../api.ts";
 import { usePageTitle } from "../components/usePageTitle.ts";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
+import { VitaWordmark } from "../brand/Logo.tsx";
 
 const DashboardPage = lazy(() => import("./DashboardPage.tsx"));
 
@@ -40,10 +41,10 @@ export default function SharedDashboardPage() {
   return (
     <div className="shared-page">
       <header className="shared-bar">
-        <span className="shared-brand">Vita</span>
+        <VitaWordmark className="shared-brand" />
         <span className="muted">Shared dashboard · read-only</span>
       </header>
-      {state.status === "loading" && <SkeletonLines lines={4} label="Loading the dashboard…" className="page-pad max-w-xl" />}
+      {state.status === "loading" && <GrowLoader label="Loading the dashboard" className="page-pad max-w-xl" />}
       {state.status === "login" && (
         <div className="shared-message">
           <LogIn size={28} aria-hidden />
@@ -60,7 +61,7 @@ export default function SharedDashboardPage() {
         </div>
       )}
       {state.status === "open" && (
-        <Suspense fallback={<SkeletonLines lines={4} label="Loading the dashboard…" className="page-pad max-w-xl" />}>
+        <Suspense fallback={<GrowLoader label="Loading the dashboard" className="page-pad max-w-xl" />}>
           <DashboardPage sharedId={state.bundle.dashboard.id} />
         </Suspense>
       )}

@@ -39,11 +39,12 @@ import {
 import { Tooltip } from "../components/ui/tooltip.tsx";
 import { useMediaQuery } from "../dashboards/hooks.ts";
 import { cn } from "../lib/cn.ts";
-import { gsap, motionOn, slidePill, themeReveal } from "../motion/ignara.ts";
+import { gsap, motionOn, slidePill, themeReveal } from "../motion/vita.ts";
 import { innerPath, sectionOf } from "../projects/paths.ts";
 import { useProject } from "../projects/projectContext.ts";
 import { useRole } from "../projects/roles.ts";
 import { useTheme, type ThemePreference } from "../theme/theme.ts";
+import { VitaMark, VitaWordmark } from "../brand/Logo.tsx";
 
 // Pages of a project (relative to /projects/:id; "" = the project page with its dashboards),
 // and the same pages at the old top-level URLs (every project's items).
@@ -57,7 +58,7 @@ const NAV = [
 ] as const;
 
 const PHONE_QUERY = "(max-width: 767px)";
-// Between phones and wide screens the sidebar is always the icon rail (Ignara: 761-1279px).
+// Between phones and wide screens the sidebar is always the icon rail (768-1279px).
 const NARROW_QUERY = "(min-width: 768px) and (max-width: 1279px)";
 const FOLD_KEY = "vita.sidebar.folded";
 
@@ -77,7 +78,7 @@ function writeFolded(folded: boolean) {
   }
 }
 
-/** The sidebar (Ignara's): brand, Projects, the project's pages and, at the bottom, the theme
+/** The sidebar: brand, Projects, the project's pages and, at the bottom, the theme
  * switch and the account menu. An icon rail on mid-size screens or when folded; a floating
  * bar at the bottom on phones. The active page has the ember pill, which slides between items.
  * Inside a project its links stay in the project; on the home page there is only "Projects". */
@@ -110,7 +111,7 @@ export default function Rail({ username, isAdmin = false }: { username: string; 
   const activeKey = home ? "projects" : (nav.find((n) => n.active)?.to ?? null);
 
   // The ember pill covers the nav and is clipped to the active item; moving, it stretches
-  // (Ignara's: leading edge first, trailing edge after). A resize just snaps it.
+  // (leading edge first, trailing edge after). A resize just snaps it.
   const listRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
   const radius = phone ? 18 : 14;
@@ -132,7 +133,7 @@ export default function Rail({ username, isAdmin = false }: { username: string; 
     return () => observer.disconnect();
   }, [activeKey, rail, phone, radius]);
 
-  // Folding (Ignara's): the sidebar is clipped down to the rail (0.32s power3.inOut), then
+  // Folding: the sidebar is clipped down to the rail (0.32s power3.inOut), then
   // becomes the rail while the page glides over (0.6s expo.out). Unfolding unclips it (0.5s
   // expo.out) and the labels slide in after it.
   const navRef = useRef<HTMLElement>(null);
@@ -196,12 +197,9 @@ export default function Rail({ username, isAdmin = false }: { username: string; 
         {tip(
           "Vita",
           <Link to="/" aria-label="Vita home" className="side-brand">
-            <span className="side-mark" aria-hidden>
-              V
-            </span>
+            <VitaMark className="side-mark" />
             <span className="side-brand-text">
-              <b>Vita</b>
-              <small>Data, charts, dashboards</small>
+              <VitaWordmark className="side-wordmark" title="" />
             </span>
           </Link>,
         )}

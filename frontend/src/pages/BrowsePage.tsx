@@ -13,6 +13,7 @@ import { usePageTitle } from "../components/usePageTitle.ts";
 import PageHeader from "../shell/PageHeader.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { projectPath } from "../projects/paths.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 // The diagram (and dagre) load only when someone opens it.
 const SchemaDiagram = lazy(() => import("../browse/SchemaDiagram.tsx"));
@@ -136,11 +137,7 @@ export default function BrowsePage() {
           {diagramSchema && connection?.data && (
             <Suspense
               fallback={
-                <div className="diagram diagram-loading" role="status" aria-label="Loading diagram">
-                  <span className="skeleton" />
-                  <span className="skeleton" />
-                  <span className="skeleton" />
-                </div>
+                <GrowLoader label="Loading the diagram" className="diagram diagram-loading" />
               }
             >
               <SchemaDiagram connectionId={id} dbType={connection.data.db_type} schema={diagramSchema} />

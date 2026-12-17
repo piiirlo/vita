@@ -20,7 +20,7 @@ export function QueryErrorBody({ error }: { error: QueryErrorDetail }) {
             type="button"
             className={cn(
               "inline-flex cursor-pointer items-center gap-1 rounded-[6px] border-0 bg-transparent p-0",
-              "font-mono text-[11px] uppercase tracking-[.14em] text-muted hover:text-text",
+              "font-mono text-[12px] text-muted hover:text-text",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
             )}
             aria-expanded={open}

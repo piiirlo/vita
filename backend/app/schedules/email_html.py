@@ -2,10 +2,12 @@
 plain-text twin.
 
 Built for email clients, not browsers: tables for layout, inline styles only, no web fonts
-loaded (Urbanist when the reader has it, then system fonts), images as CID attachments, a
-600px column that shrinks on phones. Colors are the app's light theme (Ignara): they are
-copied here because emails can't read CSS variables; keep them in step with
-frontend/src/styles/tokens.css (:root).
+loaded (Urbanist for the title and figures, Inter for the rest, when the reader has them;
+then system fonts), images as CID attachments, a 600px column that shrinks on phones.
+Vita's identity (Part 20, design/vita-type-proposals.html): the three rising bars next to
+the title, weights 400 / 500 (600 at most), sentence case, tabular figures. Colors are the
+app's light theme: they are copied here because emails can't read CSS variables; keep them
+in step with frontend/src/styles/tokens.css (:root).
 """
 
 from dataclasses import dataclass, field
@@ -16,7 +18,6 @@ from typing import Literal
 BG = "#e7e6e4"  # --bg
 CARD = "#f7f6f4"  # --surface
 CARD_2 = "#efeeeb"  # --surface-2
-CARD_3 = "#e3e1de"  # --surface-3
 TEXT = "#1d1e21"  # --text
 TEXT_2 = "#3a3b40"  # --text-2
 MUTED = "#5f6066"  # --text-muted
@@ -26,7 +27,10 @@ ACCENT_FG = "#1f0a04"  # --accent-fg
 ACCENT_TEXT = "#b5361b"  # --accent-text
 DANGER = "#b3222f"  # --danger
 SUCCESS = "#19683f"  # --success
-FONT = "Urbanist, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+CLAY = ("#F0997B", "#D85A30", "#993C1D")  # --clay-1 / --clay / --clay-3: the logo's bars
+FONT = "Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+DISPLAY = "Urbanist, Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+NUMS = "font-variant-numeric:tabular-nums;"
 CONTENT_WIDTH = 560  # inside the 600px column
 
 
@@ -69,13 +73,13 @@ def _e(text: str) -> str:
 
 def _section_html(section: Section) -> str:
     title = (
-        f'<div style="font-family:{FONT};font-size:15px;font-weight:600;color:{TEXT};'
-        f'line-height:1.35;margin:0 0 10px 0;">{_e(section.title)}</div>'
+        f'<div style="font-family:{DISPLAY};font-size:18px;font-weight:500;color:{TEXT};'
+        f'line-height:1.3;margin:0 0 12px 0;">{_e(section.title)}</div>'
     )
     if section.kind == "value":
         body = (
-            f'<div style="font-family:{FONT};font-size:38px;font-weight:600;color:{TEXT};'
-            f'line-height:1.1;letter-spacing:-0.5px;">{_e(section.value or "-")}</div>'
+            f'<div style="font-family:{DISPLAY};font-size:32px;font-weight:500;color:{TEXT};'
+            f'line-height:1;letter-spacing:-0.02em;{NUMS}">{_e(section.value or "-")}</div>'
         )
     elif section.kind == "image" and section.cid:
         body = (
@@ -85,30 +89,29 @@ def _section_html(section: Section) -> str:
         )
     elif section.kind == "table":
         head = "".join(
-            f'<th align="left" style="font-family:{FONT};font-size:11px;font-weight:700;'
-            f"text-transform:uppercase;letter-spacing:0.08em;color:{MUTED};padding:8px 10px;"
-            f'background:{CARD_3};">{_e(c)}</th>'
+            f'<th align="left" style="font-family:{FONT};font-size:12px;font-weight:400;'
+            f'color:{MUTED};padding:0 12px 8px 0;border-bottom:1px solid {LINE};">{_e(c)}</th>'
             for c in section.columns
         )
         rows = "".join(
             "<tr>"
             + "".join(
-                f'<td style="font-family:{FONT};font-size:13px;color:{TEXT_2};padding:7px 10px;'
-                f'border-top:1px solid {LINE};">{_e(cell)}</td>'
+                f'<td style="font-family:{FONT};font-size:14px;color:{TEXT};padding:8px 12px 8px 0;'
+                f'border-bottom:1px solid {LINE};{NUMS}">{_e(cell)}</td>'
                 for cell in row
             )
             + "</tr>"
             for row in section.rows
         )
         more = (
-            f'<div style="font-family:{FONT};font-size:12px;color:{MUTED};padding-top:8px;">'
+            f'<div style="font-family:{FONT};font-size:12px;color:{MUTED};padding-top:8px;{NUMS}">'
             f"{_e(section.more)}</div>"
             if section.more
             else ""
         )
         body = (
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-            f'style="border-collapse:collapse;background:{CARD_2};"><tr>{head}</tr>{rows}</table>'
+            f'style="border-collapse:collapse;"><tr>{head}</tr>{rows}</table>'
             + more
         )
     else:
@@ -118,79 +121,88 @@ def _section_html(section: Section) -> str:
         color = DANGER if section.error else MUTED
         prefix = "<strong>Error:</strong> " if section.error else ""
         note = (
-            f'<div style="font-family:{FONT};font-size:13px;color:{color};line-height:1.45;'
+            f'<div style="font-family:{FONT};font-size:14px;color:{color};line-height:1.5;'
             f'padding-top:{8 if body else 0}px;">{prefix}{_e(section.note)}</div>'
         )
     return (
-        '<tr><td style="padding:0 20px 16px 20px;">'
+        '<tr><td style="padding:0 24px 16px 24px;">'
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         f'style="background:{CARD};border:1px solid {LINE};border-radius:16px;">'
-        f'<tr><td style="padding:18px 20px;">{title}{body}{note}</td></tr></table></td></tr>'
+        f'<tr><td style="padding:20px 24px;">{title}{body}{note}</td></tr></table></td></tr>'
+    )
+
+
+def _mark() -> str:
+    """Vita's mark, the three rising bars (6px wide, 9 / 17 / 28px, 3px apart), built from table
+    cells: email clients drop SVG, and an image would be one more attachment."""
+    bars = "".join(
+        f'<td valign="bottom" style="padding:0 {3 if i < 2 else 0}px 0 0;">'
+        f'<div style="width:6px;height:{h}px;background:{c};border-radius:3px;'
+        f'font-size:0;line-height:0;">&nbsp;</div></td>'
+        for i, (h, c) in enumerate(zip((9, 17, 28), CLAY, strict=True))
+    )
+    return (
+        '<table role="presentation" cellpadding="0" cellspacing="0" aria-label="Vita" '
+        f'style="height:28px;"><tr>{bars}</tr></table>'
     )
 
 
 def render_html(d: Design) -> str:
-    status = ""
+    kind = _e(d.eyebrow)
     if d.status:
         color = SUCCESS if d.status_good else ACCENT_TEXT
-        status = (
-            f'<span style="display:inline-block;font-family:{FONT};font-size:11px;'
-            f"font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:{color};"
-            f'border:1px solid {color};border-radius:999px;padding:3px 9px;margin-left:8px;">'
-            f"{_e(d.status)}</span>"
-        )
+        kind += f' · <span style="color:{color};font-weight:500;">{_e(d.status)}</span>'
     header = (
-        '<tr><td style="padding:24px 20px 8px 20px;">'
-        f'<div style="font-family:{FONT};font-size:13px;font-weight:700;color:{TEXT};">'
-        f'<span style="display:inline-block;width:10px;height:10px;border-radius:5px;'
-        f'background:{ACCENT};margin-right:6px;"></span>Vita</div></td></tr>'
-        '<tr><td style="padding:8px 20px 4px 20px;">'
-        f'<div style="font-family:{FONT};font-size:11px;font-weight:700;letter-spacing:0.08em;'
-        f'text-transform:uppercase;color:{ACCENT_TEXT};">{_e(d.eyebrow)}{status}</div>'
-        f'<h1 style="font-family:{FONT};font-size:26px;font-weight:600;color:{TEXT};'
-        f'line-height:1.2;margin:8px 0 6px 0;">{_e(d.title)}</h1>'
-        f'<div style="font-family:{FONT};font-size:14px;color:{MUTED};line-height:1.45;">'
-        f"{_e(d.subtitle)}</div></td></tr>"
+        '<tr><td style="padding:32px 24px 8px 24px;">'
+        '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        f'<td valign="top" style="padding:4px 24px 0 0;">{_mark()}</td><td valign="top">'
+        f'<div style="font-family:{FONT};font-size:13px;color:{MUTED};line-height:1.4;">'
+        f"{kind}</div>"
+        f'<h1 style="font-family:{DISPLAY};font-size:28px;font-weight:500;color:{TEXT};'
+        f'line-height:1.1;letter-spacing:-0.02em;margin:4px 0 4px 0;">{_e(d.title)}</h1>'
+        f'<div style="font-family:{FONT};font-size:13px;color:{MUTED};line-height:1.5;">'
+        f"{_e(d.subtitle)}</div></td></tr></table></td></tr>"
     )
     intro = (
-        f'<tr><td style="padding:12px 20px 4px 20px;font-family:{FONT};font-size:15px;'
-        f'color:{TEXT_2};line-height:1.5;">{_e(d.intro)}</td></tr>'
+        f'<tr><td style="padding:16px 24px 4px 24px;font-family:{FONT};font-size:15px;'
+        f'color:{TEXT};line-height:1.65;">{_e(d.intro)}</td></tr>'
         if d.intro
         else ""
     )
     facts = ""
     if d.facts:
         lines = "".join(
-            f'<tr><td style="font-family:{FONT};font-size:13px;color:{MUTED};padding:6px 0;'
+            f'<tr><td style="font-family:{FONT};font-size:13px;color:{MUTED};padding:8px 0;'
             f'width:42%;">{_e(label)}</td><td style="font-family:{FONT};font-size:15px;'
-            f'font-weight:600;color:{TEXT};padding:6px 0;">{_e(value)}</td></tr>'
+            f'font-weight:500;color:{TEXT};padding:8px 0;{NUMS}">{_e(value)}</td></tr>'
             for label, value in d.facts
         )
         facts = (
-            '<tr><td style="padding:12px 20px 16px 20px;">'
+            '<tr><td style="padding:16px 24px 16px 24px;">'
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
             f'style="background:{CARD};border:1px solid {LINE};border-radius:16px;">'
-            f'<tr><td style="padding:12px 20px;"><table role="presentation" width="100%" '
+            f'<tr><td style="padding:12px 24px;"><table role="presentation" width="100%" '
             f'cellpadding="0" cellspacing="0">{lines}</table></td></tr></table></td></tr>'
         )
     notes = "".join(
-        f'<tr><td style="padding:4px 20px 12px 20px;font-family:{FONT};font-size:13px;'
-        f'color:{TEXT_2};line-height:1.45;"><strong>Note:</strong> {_e(n)}</td></tr>'
+        f'<tr><td style="padding:4px 24px 12px 24px;font-family:{FONT};font-size:14px;'
+        f'color:{TEXT_2};line-height:1.5;"><strong style="font-weight:500;">Note:</strong> '
+        f"{_e(n)}</td></tr>"
         for n in d.notes
     )
     spacer = '<tr><td style="height:12px;line-height:12px;font-size:0;">&nbsp;</td></tr>'
     sections = "".join(_section_html(s) for s in d.sections)
     button = (
-        '<tr><td style="padding:8px 20px 20px 20px;">'
+        '<tr><td style="padding:8px 24px 24px 24px;">'
         '<table role="presentation" cellpadding="0" cellspacing="0"><tr>'
-        f'<td style="background:{ACCENT};border-radius:13px;">'
+        f'<td style="background:{ACCENT};border-radius:12px;">'
         f'<a href="{_e(d.link)}" style="display:inline-block;font-family:{FONT};'
-        f"font-size:15px;font-weight:600;color:{ACCENT_FG};text-decoration:none;"
-        f'padding:12px 22px;">{_e(d.link_label)}</a></td></tr></table></td></tr>'
+        f"font-size:15px;font-weight:500;color:{ACCENT_FG};text-decoration:none;"
+        f'padding:12px 20px;">{_e(d.link_label)}</a></td></tr></table></td></tr>'
     )
     footer = (
-        f'<tr><td style="padding:16px 20px 28px 20px;border-top:1px solid {LINE};'
-        f'font-family:{FONT};font-size:12px;color:{MUTED};line-height:1.55;">'
+        f'<tr><td style="padding:16px 24px 32px 24px;border-top:1px solid {LINE};'
+        f'font-family:{FONT};font-size:12px;color:{MUTED};line-height:1.6;">'
         f"Set up by {_e(d.owner)} in Vita.<br>"
         f"You get this email because you're on the list of “{_e(d.title)}”. To stop "
         f"getting it, ask {_e(d.owner)} to take you off, or open "
@@ -213,7 +225,7 @@ def render_html(d: Design) -> str:
 
 
 def render_text(d: Design) -> str:
-    lines = [f"{d.eyebrow.upper()}: {d.title}" + (f" ({d.status})" if d.status else "")]
+    lines = [f"{d.eyebrow}: {d.title}" + (f" ({d.status})" if d.status else "")]
     lines.append(d.subtitle)
     lines.append("")
     if d.intro:

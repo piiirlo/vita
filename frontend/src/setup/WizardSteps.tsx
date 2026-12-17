@@ -1,9 +1,9 @@
 import { Check } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
-import { gsap, motionOn } from "../motion/ignara.ts";
+import { gsap, motionOn } from "../motion/vita.ts";
 import { STEP_LABELS, type SetupStep } from "./draft.ts";
 
-/** Ignara's stepper: a dot per step (done = ember with a check, current = a breathing ember
+/** Vita's stepper: a dot per step (done = ember with a check, current = a breathing ember
  * dot) joined by bars that fill as steps are done. The fills run in on the first paint
  * (0.9s expo.out, 0.12s apart after 0.2s), later moves take 0.6s; a new current dot pops. */
 export default function WizardSteps({ steps, current }: { steps: SetupStep[]; current: SetupStep }) {

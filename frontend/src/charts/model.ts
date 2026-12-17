@@ -40,7 +40,7 @@ export type DisplayOptions = {
   sort?: "value" | "label";
   /** Order of the series (legend, colors). */
   series_sort?: "default" | "value" | "label";
-  /** A single color (1-10 = --series-N) instead of the palette; one series only. */
+  /** A single color (1-8 = --series-N) instead of the palette; one series only. */
   color?: number | null;
   /** Legend names: original series name -> shown name (e.g. "1" -> "Lethbridge"). */
   series_labels?: Record<string, string>;
@@ -60,7 +60,7 @@ export type DisplayOptions = {
   stack?: "none" | "stacked" | "percent";
 
   // ---- bar ----
-  /** Ignara's lollipop (stem + bead; default for one series of vertical bars) or classic bars. */
+  /** Vita's lollipop (stem + bead; default for one series of vertical bars) or classic bars. */
   bar_style?: "lollipop" | "classic";
   /** Lollipop: a dashed target line; beads above it are ember. */
   bar_target?: number | null;
@@ -89,7 +89,7 @@ export type DisplayOptions = {
   heat?: string[];
 
   // ---- big number ----
-  /** Ignara's KPI card (default: icon + label, left-aligned value, delta chip, sparkline),
+  /** Vita's KPI card (default: icon + label, left-aligned value, delta chip, sparkline),
    * the ember "hero" card (gradient, progress to `kpi_target`), or the classic centered number. */
   kpi_style?: "card" | "hero" | "classic";
   /** Hero card: the progress bar's target (empty: no bar). */

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { autoUpdate } from "../charts/autoUpdate.ts";
+import { resetColorMemory } from "../charts/palette.ts";
 import { clearToasts } from "../components/toast.ts";
 
 // findBy* / waitFor: a margin for CPU contention when the whole suite runs in parallel (other
@@ -16,6 +17,8 @@ configure({ asyncUtilTimeout: 8000 });
 autoUpdate.delayMs = 0;
 
 afterEach(() => {
+  // Chart colors follow values for the page session (charts/palette.ts): each test starts fresh.
+  resetColorMemory();
   cleanup();
   localStorage.clear();
   clearToasts();

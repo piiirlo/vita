@@ -103,7 +103,7 @@ export default function CommandPalette() {
         />
         <kbd className="kbd">Esc</kbd>
       </div>
-      <Command.List className="max-h-[min(420px,60vh)] overflow-y-auto p-2 [&_[cmdk-group-heading]]:font-bold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.06em] [&_[cmdk-group-heading]]:text-muted [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[11px]">
+      <Command.List className="max-h-[min(420px,60vh)] overflow-y-auto p-2 [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.06em] [&_[cmdk-group-heading]]:text-muted [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-[12px]">
         <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
           {loading ? "Loading…" : "Nothing matches. Try another word."}
         </Command.Empty>
@@ -203,7 +203,7 @@ function Item({
       value={value}
       keywords={keywords}
       onSelect={onSelect}
-      className="flex h-[38px] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-[13.5px] font-semibold text-text data-[selected=true]:bg-surface-3"
+      className="flex h-[38px] cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-[14px] font-semibold text-text data-[selected=true]:bg-surface-3"
     >
       <span className="text-muted" aria-hidden>
         {icon}

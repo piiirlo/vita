@@ -13,7 +13,7 @@ import {
 } from "../api.ts";
 import { toast } from "../components/toast.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import { errorText } from "../datasets/format.ts";
 import { projectHome, projectPath } from "../projects/paths.ts";
@@ -108,7 +108,7 @@ export default function SetupPage({ mode }: { mode: "project" | "add" }) {
   if (!ctx) return null;
   if (error && !draft) return <ErrorAlert>{error}</ErrorAlert>;
   if (!draft || (mode === "add" && (!datasets || !connections))) {
-    return <SkeletonLines lines={4} label="Loading…" className="max-w-xl" />;
+    return <GrowLoader label="Loading…" className="max-w-xl" />;
   }
 
   const index = steps.indexOf(step);

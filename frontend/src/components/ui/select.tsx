@@ -49,7 +49,7 @@ export function Select({ value, onValueChange, options, placeholder, disabled, c
                 key={o.value}
                 value={o.value}
                 disabled={o.disabled}
-                className="relative flex h-[38px] cursor-pointer select-none items-center rounded-[10px] pl-2.5 pr-8 text-[13.5px] font-semibold outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3"
+                className="relative flex h-[38px] cursor-pointer select-none items-center rounded-[10px] pl-2.5 pr-8 text-[14px] font-semibold outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3"
               >
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator className="absolute right-2.5 inline-flex">

@@ -1,6 +1,6 @@
 /**
- * Motion (Part 16): Ignara's GSAP primitives with its exact settings (see
- * design/ignara-design.md, "Motion"). GSAP 3.15 core only, no plugins.
+ * Motion (Part 16): Vita's GSAP primitives and their settings (see
+ * design/vita-design.md, "Motion"). GSAP 3.15 core only, no plugins.
  *
  * Every animation runs only when motion is on: never with prefers-reduced-motion, and never
  * under Vitest (jsdom has no layout, and tests read the final DOM). Tweens always end where
@@ -18,7 +18,7 @@ export function motionOn(): boolean {
   return import.meta.env.MODE !== "test" && !(reducedQuery?.matches ?? false);
 }
 
-/** A duration / delay / stagger in seconds, or 0 when motion is off (Ignara's `J`). */
+/** A duration / delay / stagger in seconds, or 0 when motion is off. */
 export const t = (seconds: number) => (motionOn() ? seconds : 0);
 
 /** Subscribe to the reduced-motion setting (for hooks). */
@@ -32,7 +32,7 @@ export const finePointer = () => finePointerQuery?.matches ?? false;
 type Targets = Element | Element[] | NodeListOf<Element>;
 const list = (targets: Targets): Element[] => (targets instanceof Element ? [targets] : [...targets]);
 
-/** Cards (Ignara's `co`): rise 26px and fade in, 0.8s expo.out. */
+/** Cards: rise 26px and fade in, 0.8s expo.out. */
 export function revealCards(targets: Targets, { y = 26, stagger = 0.06, delay = 0 } = {}) {
   const els = list(targets);
   if (!els.length || !motionOn()) return;
@@ -43,7 +43,7 @@ export function revealCards(targets: Targets, { y = 26, stagger = 0.06, delay = 
   );
 }
 
-/** Rows (Ignara's `lo`): rise 12px (8 in tables) and fade in, 0.55s power3.out. */
+/** Rows: rise 12px (8 in tables) and fade in, 0.55s power3.out. */
 export function revealRows(targets: Targets, { x = 0, y = 12, stagger = 0.04, delay = 0 } = {}) {
   const els = list(targets);
   if (!els.length || !motionOn()) return;
@@ -54,7 +54,7 @@ export function revealRows(targets: Targets, { x = 0, y = 12, stagger = 0.04, de
   );
 }
 
-/** Tiles (Ignara's `uo`, KPI and product tiles): rise 40px tilted ±2.5° at 95%, then settle
+/** Tiles: rise 40px tilted ±2.5° at 95%, then settle
  * with back.out(1.4), 0.85s. */
 export function revealTiles(targets: Targets, { stagger = 0.07, delay = 0 } = {}) {
   const els = list(targets);
@@ -97,7 +97,7 @@ export function revealGridItems(targets: Targets, kind: "card" | "tile", { stagg
   );
 }
 
-/** A page title's letters rise into place (Ignara's `so`): 115% down and turned 6°, 0.85s
+/** A page title's letters rise into place: 115% down and turned 6°, 0.85s
  * power4.out, 0.022s apart. `chars` are the title's letter spans (PageHeader renders them). */
 export function revealTitle(chars: Targets, delay = 0) {
   const els = list(chars);
@@ -109,7 +109,7 @@ export function revealTitle(chars: Targets, delay = 0) {
   );
 }
 
-/** A press (Ignara's `go`): a wide button springs back from 97%, an icon from 70%. */
+/** A press: a wide button springs back from 97%, an icon from 70%. */
 export function press(el: Element | null) {
   if (!el || !motionOn()) return;
   const target = el.querySelector("svg") ?? el;
@@ -121,7 +121,7 @@ export function press(el: Element | null) {
   );
 }
 
-/** Something new pops in (Ignara's `fo`): from 60%, 0.6s back.out(3), 0.05s apart. */
+/** Something new pops in: from 60%, 0.6s back.out(3), 0.05s apart. */
 export function pop(targets: Targets, { from = 0.6, delay = 0, stagger = 0.05 } = {}) {
   const els = list(targets);
   if (!els.length || !motionOn()) return;
@@ -132,19 +132,19 @@ export function pop(targets: Targets, { from = 0.6, delay = 0, stagger = 0.05 } 
   );
 }
 
-/** A value that just changed bumps (Ignara's `po`): 4px up at 108%, back in 0.55s back.out(2.4). */
+/** A value that just changed bumps: 4px up at 108%, back in 0.55s back.out(2.4). */
 export function bump(el: Element | null) {
   if (!el || !motionOn()) return;
   gsap.fromTo(el, { y: -4, scale: 1.08 }, { y: 0, scale: 1, duration: 0.55, ease: "back.out(2.4)", overwrite: "auto", clearProps: "transform" });
 }
 
-/** "No" (Ignara's `_o`, a refused form): a short shake, 0.42s power2.out. */
+/** "No": a short shake, 0.42s power2.out. */
 export function shake(el: Element | null) {
   if (!el || !motionOn()) return;
   gsap.fromTo(el, { x: 0 }, { keyframes: { x: [0, -8, 7, -5, 3, 0] }, duration: 0.42, ease: "power2.out", clearProps: "transform" });
 }
 
-/** A number counting to `to` (Ignara's count-ups): 1.2s power3.out. Returns a stop function. */
+/** A number counting to `to` (count-ups): 1.2s power3.out. Returns a stop function. */
 export function countTo(from: number, to: number, onUpdate: (n: number) => void, { duration = 1.2, delay = 0 } = {}): () => void {
   if (!motionOn() || from === to) {
     onUpdate(to);
@@ -165,7 +165,7 @@ export function countTo(from: number, to: number, onUpdate: (n: number) => void,
 }
 
 /**
- * Magnetic buttons (Ignara's `vo`): a `.magnetic` element (and the primary button of a dialog)
+ * Magnetic buttons: a `.magnetic` element (and the primary button of a dialog)
  * leans toward the pointer, x 20% / y 28% of its offset from the center, 0.5s power3.out, and
  * springs back when the pointer leaves. Fine pointers only. One listener for the document.
  */
@@ -220,7 +220,7 @@ type PillState = { edges?: Edges; live?: Edges };
 const pills = new WeakMap<HTMLElement, PillState>();
 
 /**
- * The stretchy selection pill (Ignara's sidebar / segmented control): `pill` covers its
+ * The stretchy selection pill (sidebar / segmented control): `pill` covers its
  * parent and is clipped to `target`. Moving, the leading edge goes first (0.36s power3.out),
  * the trailing edge follows (0.55s power3.inOut) and the other two edges glide (0.45s).
  */
@@ -263,7 +263,7 @@ export function slidePill(pill: HTMLElement | null, target: HTMLElement | null, 
   gsap.to(live, { [c1]: next[c1], [c2]: next[c2], duration: 0.45, ease: "power3.inOut", onUpdate: draw });
 }
 
-/** The app's first paint (Ignara's intro timeline): the sidebar slides in, its items follow,
+/** The app's first paint (intro timeline): the sidebar slides in, its items follow,
  * the pill pops, the page header drops in and the page rises. */
 export function playIntro(root: HTMLElement) {
   if (!motionOn()) return;
@@ -299,7 +299,7 @@ export function playIntro(root: HTMLElement) {
   }
 }
 
-/** Switch the theme with Ignara's circular reveal from `origin` (450ms). */
+/** Switch the theme with a circular reveal from `origin` (450ms). */
 export function themeReveal(origin: Element | null, swap: () => void) {
   const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
   if (!doc.startViewTransition || !motionOn()) {

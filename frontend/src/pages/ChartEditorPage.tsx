@@ -56,6 +56,7 @@ import { freeName, suggestChartName } from "../setup/chartName.ts";
 import { ADD_CHART_STEPS, PROJECT_STEPS } from "../setup/draft.ts";
 import WizardSteps from "../setup/WizardSteps.tsx";
 import ScheduleDialog from "../schedules/ScheduleDialog.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 /** Charts with one number an alert can watch (Part 19). */
 const ALERT_VIZ: string[] = ["big_number", "gauge"];
@@ -398,17 +399,19 @@ export default function ChartEditorPage() {
     return (
       <div className="page-pad">
         <EmptyState
-          title="Charts are built on datasets. Create a dataset first."
+          title="Start with a dataset"
           action={
             <Link to={projectPath("/datasets/new")} className="button primary">
               New dataset
             </Link>
           }
-        />
+        >
+          Charts are built on datasets: a table, a saved query or an uploaded file.
+        </EmptyState>
       </div>
     );
   }
-  if (!state || !dataset || !datasets) return <p className="muted page-pad">Loading…</p>;
+  if (!state || !dataset || !datasets) return <GrowLoader label="Loading the chart" className="page-pad" />;
 
   const shown = results.status === "done" ? results : results.status === "loading" ? results.previous : null;
   const runState: RunState | undefined =
@@ -551,9 +554,7 @@ export default function ChartEditorPage() {
               </div>
             )}
             {results.status === "loading" && (
-              <div className="chart-loading" role="status">
-                <span className="live-dot" aria-hidden /> Updating…
-              </div>
+              <GrowLoader size="sm" label="Updating…" className="chart-loading" />
             )}
             {shown && results.status !== "error" && state.display.title?.trim() && (
               <h2 className="chart-preview-title">{state.display.title.trim()}</h2>

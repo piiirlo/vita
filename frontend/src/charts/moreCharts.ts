@@ -6,6 +6,14 @@ import { toNumber } from "./format.ts";
 import { dimensionLabel, metricLabel, metricName, type ChartState, type GaugeBand, type GaugeTone } from "./model.ts";
 import { OTHER_COLUMN, OTHER_LABEL, seriesLabel, toneColors, type DrawContext } from "./options.ts";
 import { colorRules, pickSeriesColor, ruleFor, ruleMarker } from "./colorRules.ts";
+import { assignSlots } from "./palette.ts";
+
+/** key -> palette slot, for values drawn in rank order (charts/palette.ts assignSlots). */
+function slotMap(scope: string | undefined, keys: string[]): (key: string) => number {
+  const slots = assignSlots(scope, keys);
+  const byKey = new Map(keys.map((k, i) => [k, slots[i] ?? -1]));
+  return (key) => byKey.get(key) ?? -1;
+}
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const columnIndex = (result: ChartDataResult, name: string) => result.columns.findIndex((c) => c.name === name);
@@ -112,10 +120,12 @@ export function treemapOption(state: ChartState, result: ChartDataResult, datase
   const rules = metric ? colorRules(state.display) : [];
   const tones = toneColors(ctx);
   const ruleOf = (value: unknown) => (metric && rules.length ? ruleFor(value, metricName(metric), rules) : null);
-  const colorAt = (i: number, other: boolean, key: string, value: unknown) => {
+  // Top-level boxes keep their color when others are filtered away (the color follows the value).
+  const slotOf = slotMap(ctx.colorScope, nodes.filter((n) => !n.other).map((n) => n.name));
+  const colorAt = (_i: number, other: boolean, key: string, value: unknown) => {
     const rule = ruleOf(value);
     if (rule && tones[rule.tone]) return tones[rule.tone];
-    return palette.length ? (other ? palette[8 % palette.length] : pickSeriesColor(state.display, key, i, palette)) : undefined;
+    return palette.length ? (other ? ctx.palette?.other : pickSeriesColor(state.display, key, slotOf(key), palette, ctx.palette?.other)) : undefined;
   };
   type Item = {
     name: string;
@@ -239,6 +249,7 @@ export function funnelOption(state: ChartState, result: ChartDataResult, dataset
   const format = metric ? metricFormatter(state.display, metric, dataset) : (v: unknown) => String(v);
   const steps = funnelSteps(state, result, dataset);
   const palette = ctx.colors?.filter(Boolean) ?? [];
+  const stepSlots = assignSlots(ctx.colorScope, steps.map((s) => s.key));
   const max = Math.max(0, ...steps.map((s) => s.value));
   const rules = metric ? colorRules(state.display) : [];
   const tones = toneColors(ctx);
@@ -289,7 +300,7 @@ export function funnelOption(state: ChartState, result: ChartDataResult, dataset
         emphasis: { label: { fontSize: 13 } },
         data: steps.map((s, i) => {
           const rule = ruleOf(s.value);
-          const color = rule && tones[rule.tone] ? tones[rule.tone] : palette.length ? pickSeriesColor(state.display, s.key, i, palette) : undefined;
+          const color = rule && tones[rule.tone] ? tones[rule.tone] : palette.length ? pickSeriesColor(state.display, s.key, stepSlots[i] ?? -1, palette, ctx.palette?.other) : undefined;
           return { name: s.name, value: s.value, ...(color ? { itemStyle: { color } } : {}) };
         }),
       },
@@ -373,7 +384,7 @@ export function gaugeOption(state: ChartState, result: ChartDataResult, dataset:
         anchor: banded ? { show: true, size: 10, itemStyle: { ...(t.text ? { color: t.text } : {}) } } : { show: false },
         axisTick: { distance: -width, length: 4, lineStyle: { width: 1, ...(t.surface ? { color: t.surface } : {}) } },
         splitLine: { distance: -width, length: width, lineStyle: { width: 2, ...(t.surface ? { color: t.surface } : {}) } },
-        axisLabel: { distance: width + 8, fontSize: 11, formatter: (v: number) => format(v), ...(t.muted ? { color: t.muted } : {}) },
+        axisLabel: { distance: width + 8, fontSize: 12, formatter: (v: number) => format(v), ...(t.muted ? { color: t.muted } : {}) },
         title: { offsetCenter: [0, "62%"], fontSize: 12, ...(t.muted ? { color: t.muted } : {}) },
         detail: {
           valueAnimation: true,

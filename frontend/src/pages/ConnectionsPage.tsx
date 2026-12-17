@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Network } from "lucide-react";
 import { Link } from "react-router";
 import {
   ApiError,
@@ -101,8 +100,7 @@ export default function ConnectionsPage() {
 
       {connections?.length === 0 && (
         <EmptyState
-          icon={Network}
-          title="No connections yet"
+          title="Connect a database"
           action={
             isOwner ? (
               <Link to={projectPath("/connections/new")} className="button primary">
@@ -111,7 +109,8 @@ export default function ConnectionsPage() {
             ) : undefined
           }
         >
-          Try the demo database: host <code>sampledb</code>, port <code>5432</code>, database <code>sampledb</code>.
+          Vita reads it to build datasets and charts. To try it, use the demo database: host <code>sampledb</code>, port{" "}
+          <code>5432</code>, database <code>sampledb</code>.
         </EmptyState>
       )}
 

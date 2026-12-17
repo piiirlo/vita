@@ -1,7 +1,7 @@
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { forwardRef, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ElementRef } from "react";
 import { cn } from "../../lib/cn.ts";
-import { gsap, motionOn, slidePill } from "../../motion/ignara.ts";
+import { gsap, motionOn, slidePill } from "../../motion/vita.ts";
 
 function slideIn(el: HTMLElement) {
   if (!motionOn()) return;
@@ -9,7 +9,7 @@ function slideIn(el: HTMLElement) {
 }
 
 export const Tabs = TabsPrimitive.Root;
-/** A tab's content. Switching tabs slides the new content in 26px (Ignara's view swap, 0.7s
+/** A tab's content. Switching tabs slides the new content in 26px (0.7s
  * expo.out); the first one shown doesn't move. */
 const shownTabs = new WeakSet<Element>();
 export const TabsContent = forwardRef<ElementRef<typeof TabsPrimitive.Content>, ComponentPropsWithoutRef<typeof TabsPrimitive.Content>>(
@@ -37,7 +37,7 @@ export const TabsContent = forwardRef<ElementRef<typeof TabsPrimitive.Content>, 
 TabsContent.displayName = "TabsContent";
 
 /** The segmented control's track. Its thumb (the inverted pill) slides to the active segment
- * and stretches on the way (Ignara's .seg__thumb). */
+ * and stretches on the way. */
 export const TabsList = forwardRef<ElementRef<typeof TabsPrimitive.List>, ComponentPropsWithoutRef<typeof TabsPrimitive.List>>(
   ({ className, children, ...props }, ref) => {
     const thumb = useRef<HTMLSpanElement>(null);
@@ -85,13 +85,13 @@ export const TabsList = forwardRef<ElementRef<typeof TabsPrimitive.List>, Compon
 );
 TabsList.displayName = "TabsList";
 
-/** A segment of the segmented control (Ignara's .seg): the active one is the inverted thumb. */
+/** A segment of the segmented control (.seg): the active one is the inverted thumb. */
 export const TabsTrigger = forwardRef<ElementRef<typeof TabsPrimitive.Trigger>, ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>>(
   ({ className, ...props }, ref) => (
     <TabsPrimitive.Trigger
       ref={ref}
       className={cn(
-        "relative z-[1] inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[10px] border-0 bg-transparent px-3 font-sans text-[12.5px] font-semibold text-muted",
+        "relative z-[1] inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[10px] border-0 bg-transparent px-3 font-sans text-[13px] font-semibold text-muted",
         "transition-[color] duration-300 ease-[var(--ease-out)] hover:text-text",
         "data-[state=active]:text-inverse-fg",
         className,

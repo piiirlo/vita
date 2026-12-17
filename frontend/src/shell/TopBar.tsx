@@ -2,7 +2,7 @@ import { useNow } from "../dashboards/hooks.ts";
 import Breadcrumbs from "../projects/Breadcrumbs.tsx";
 import { SearchCapsule } from "./PageHeader.tsx";
 
-/** Ignara's top bar, on every page: where you are, the search (Ctrl/Cmd+K), today's date. */
+/** Vita's top bar, on every page: where you are, the search (Ctrl/Cmd+K), today's date. */
 export default function TopBar() {
   const now = useNow(60_000);
   const date = new Date(now);

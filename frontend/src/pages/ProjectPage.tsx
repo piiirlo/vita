@@ -14,7 +14,7 @@ import {
 import { toast } from "../components/toast.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { usePageTitle } from "../components/usePageTitle.ts";
 import { errorText } from "../datasets/format.ts";
 import DeleteProjectDialog from "../projects/DeleteProjectDialog.tsx";
@@ -124,7 +124,7 @@ export default function ProjectPage() {
       </header>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!data && !error && <SkeletonLines lines={3} label="Loading the project…" className="max-w-xl" />}
+      {!data && !error && <GrowLoader label="Loading the project…" className="max-w-xl" />}
       {data && hasData && draft && canEdit && (
         <p className="setup-resume" role="note">
           The setup isn't finished.

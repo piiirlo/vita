@@ -8,7 +8,9 @@ import { cartesianLayout, pieOption, seriesNamesOf, sparklineOption } from "./op
 import { DATASET } from "./testData.ts";
 
 const dataset: Dataset = DATASET;
-const COLORS = ["#c1", "#c2", "#c3", "#c4", "#c5", "#c6", "#c7", "#c8", "#c9", "#c10"];
+const COLORS = ["#c1", "#c2", "#c3", "#c4", "#c5", "#c6", "#c7", "#c8"];
+/** The Vita palette as the chart sees it: 8 colors, a gray "Other", the clay ramp, ink / gray / clay. */
+const PALETTE = { categorical: COLORS, other: "#other", sequential: ["#s1", "#s2", "#s3", "#s4", "#s5"], diverging: ["#neg", "#mid", "#pos"] as [string, string, string] };
 
 function result(columns: string[], rows: unknown[][], extra: Partial<ChartDataResult> = {}): ChartDataResult {
   return {
@@ -57,6 +59,15 @@ describe("Customize options in the chart", () => {
     expect((single.series as BarSeriesOption[])[0]!.itemStyle).toMatchObject({ color: "#c4" });
     const several = cartesianLayout({ ...byStatus, display: { color: 4 } }, statusRows, dataset, { colors: COLORS }).option;
     expect((several.series as BarSeriesOption[]).map((s) => (s.itemStyle as { color: string }).color)).toEqual(["#c1", "#c2"]);
+  });
+
+  it("keeps each series' color when another is filtered away; one series is clay", () => {
+    const colorsOf = (rows: unknown[][]) =>
+      (cartesianLayout(byStatus, result(["status", "channel", "count"], rows), dataset, { colors: COLORS, palette: PALETTE, colorScope: "ds|channel" }).option.series as BarSeriesOption[]).map(
+        (s) => [s.name, (s.itemStyle as { color: string }).color],
+      );
+    expect(colorsOf([["a", "web", 3], ["a", "store", 2], ["a", "phone", 1]])).toEqual([["web", "#c1"], ["store", "#c2"], ["phone", "#c3"]]);
+    expect(colorsOf([["a", "store", 2], ["a", "phone", 1]])).toEqual([["store", "#c2"], ["phone", "#c3"]]);
   });
 
   it("places or hides the legend, toggles value labels and axis titles", () => {
@@ -194,10 +205,10 @@ describe("pie / donut", () => {
 
   it("labels slices with value labels and renames, biggest first, Other last", () => {
     const state = { ...pie, display: { series_labels: { Lethbridge: "LB" } } };
-    const option = pieOption(state, rows, withLabels, { colors: COLORS });
+    const option = pieOption(state, rows, withLabels, { colors: COLORS, palette: PALETTE });
     const data = (option.series as { data: { name: string; value: number; itemStyle: { color: string } }[] }[])[0]!.data;
     expect(data.map((d) => [d.name, d.value])).toEqual([["LB", 50], ["Woodridge", 30], ["Other", 20]]);
-    expect(data.map((d) => d.itemStyle.color)).toEqual(["#c1", "#c2", "#c9"]);
+    expect(data.map((d) => d.itemStyle.color)).toEqual(["#c1", "#c2", "#other"]);
     expect(seriesNamesOf(state, rows, withLabels)).toEqual(["Lethbridge", "Woodridge", "Other"]);
     const byName = pieOption({ ...pie, display: { sort: "label" } }, rows, withLabels);
     expect((byName.series as { data: { name: string }[] }[])[0]!.data.map((d) => d.name)).toEqual(["Lethbridge", "Woodridge", "Other"]);

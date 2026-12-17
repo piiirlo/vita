@@ -5,6 +5,7 @@ import type { ChartDataResult, Dataset, MetricRef } from "../api.ts";
 import { hasTimeAxis, incompleteBuckets, metricFormatter, planLabels, type Coverage, type LabelPlan } from "./display.ts";
 import { bucketGrain, categoryLabel, toNumber } from "./format.ts";
 import { isTimePart, splitDim } from "./dimensions.ts";
+import { assignSlots, foldSeries, type ResolvedPalette } from "./palette.ts";
 import { colorRules, pickSeriesColor, ruleFor, ruleMarker, ruledItem, rulesApply, type ToneColors } from "./colorRules.ts";
 import { dimensionLabel, metricLabel, metricName, type ChartState, type ComboSeries, type DisplayOptions } from "./model.ts";
 
@@ -112,6 +113,13 @@ function compareLabels(a: unknown, b: unknown): number {
 }
 
 /** Series order: as the data came (default), biggest total first, or by name. */
+/** Whether a metric's values add up (sum / count), so folded series can be summed. */
+function additive(metric: MetricRef | undefined): boolean {
+  if (metric === undefined) return false;
+  if (typeof metric === "string") return metric === "count";
+  return "aggregate" in metric && (metric.aggregate === "SUM" || metric.aggregate === "COUNT");
+}
+
 export function sortSeries(series: PivotSeries[], by: DisplayOptions["series_sort"]): PivotSeries[] {
   if (!by || by === "default") return series;
   const total = (s: PivotSeries) => s.values.reduce<number>((sum, v) => sum + (v ?? 0), 0);
@@ -125,6 +133,10 @@ export const seriesLabel = (name: string, display: DisplayOptions) => display.se
 export type DrawContext = {
   /** Resolved --series-N colors (needed for single colors and incomplete periods). */
   colors?: string[];
+  /** The whole resolved palette (gray "Other", sequential and diverging scales). */
+  palette?: ResolvedPalette;
+  /** What makes the series (dataset + column / metrics): colors follow values inside it. */
+  colorScope?: string;
   /** Text color for value labels. */
   labelColor?: string;
   /** Width of the chart in px (unknown: every label kept, unrotated). */
@@ -148,10 +160,8 @@ export type DrawToken =
   | "surface"
   | "sunken"
   | "tint"
-  /** Quiet data (Ignara draws a single series in it; the accent is for what stands out). */
-  | "data"
-  /** Low end of the ember color scale (heatmaps, the world map). */
-  | "scaleLow";
+  /** Quiet data (comparison series, the previous period). */
+  | "data";
 
 type TooltipItem = {
   axisValueLabel?: string;
@@ -241,7 +251,9 @@ export function cartesianLayout(state: ChartState, result: ChartDataResult, data
     // Line / area over a dimension: ordered categories, by their label.
     pivoted = sortCategories(pivoted, "label", query.metrics[0], (v) => dimensionLabel(v, xColumn, dataset));
   }
-  const ordered = sortSeries(pivoted.series, display.series_sort);
+  // Over 8 series the smallest fold into a gray "Other" (summed when the metric adds up).
+  const folded = foldSeries(sortSeries(pivoted.series, display.series_sort), additive(query.metrics[0]));
+  const ordered = folded.series;
   const partial = timeAxis ? incompleteBuckets(pivoted.categories, bucketGrain(grain), ctx.coverage ?? {}) : new Set<number>();
 
   const labels = pivoted.categories.map((c) => (timeAxis ? categoryLabel(c, grain) : dimensionLabel(c, xColumn, dataset)));
@@ -298,11 +310,11 @@ export function cartesianLayout(state: ChartState, result: ChartDataResult, data
   const several = ordered.length > 1;
   const palette = ctx.colors?.filter(Boolean) ?? [];
   const single = !several && display.color ? ctx.colors?.[display.color - 1] : undefined;
-  // One series with no color picked is drawn in the quiet data color (Ignara's look: the
-  // accent marks what stands out, like a hovered bar).
-  const quiet = !several && !display.color && !display.series_colors?.[ordered[0]?.name ?? ""] ? ctx.tokens?.data : undefined;
-  // A series' own color (picked in Customize), else the palette in order.
-  const colorOf = (i: number): string | undefined => single ?? quiet ?? pickSeriesColor(display, ordered[i]!.name, i, palette);
+  // A series' own color (picked in Customize), else its slot: the color follows the value
+  // (one series = clay, the first slot); folded series are the gray "Other".
+  const slots = assignSlots(ctx.colorScope, ordered.filter((s) => !s.other).map((s) => s.name));
+  const colorOf = (i: number): string | undefined =>
+    single ?? (ordered[i]!.other ? ctx.palette?.other : pickSeriesColor(display, ordered[i]!.name, slots[i] ?? -1, palette, ctx.palette?.other));
   // Conditional colors on single values (not on 100% shares: they'd compare percentages).
   const rules = rulesApply(vizType) && !percent ? colorRules(display) : [];
   const tones = toneColors(ctx);
@@ -320,7 +332,7 @@ export function cartesianLayout(state: ChartState, result: ChartDataResult, data
           position:
             kindOf(i) === "bar" ? (stacked ? ("inside" as const) : horizontal ? ("right" as const) : ("top" as const)) : ("top" as const),
           formatter: (p: { value: unknown }) => formatters[i]!(p.value),
-          fontSize: 11,
+          fontSize: 12,
           ...(ctx.labelColor && !(kindOf(i) === "bar" && stacked) ? { color: ctx.labelColor } : {}),
         }
       : undefined;
@@ -590,6 +602,10 @@ export function pieOption(
   const format = metric ? metricFormatter(display, metric, dataset) : (v: unknown) => String(v);
   const slices = pieSlices(state, result, dataset);
   const palette = ctx.colors?.filter(Boolean) ?? [];
+  // Slices keep their color when others are filtered away (the color follows the value).
+  const named = assignSlots(ctx.colorScope, slices.filter((s) => !s.other).map((s) => s.original));
+  let at = 0;
+  const sliceSlots = slices.map((s) => (s.other ? -1 : (named[at++] ?? -1)));
   const rules = metric && rulesApply(state.vizType) ? colorRules(display) : [];
   const donut = Boolean(display.donut);
   const legendPosition = display.legend ?? "right";
@@ -641,7 +657,7 @@ export function pieOption(
                 const p = params as { name: string; value: unknown; percent: number };
                 return `${p.name}\n${format(p.value)} · ${p.percent.toFixed(0)}%`;
               },
-              fontSize: 11,
+              fontSize: 12,
               ...(ctx.labelColor ? { color: ctx.labelColor } : {}),
             }
           : { show: false },
@@ -649,7 +665,7 @@ export function pieOption(
         emphasis: { scaleSize: 6 },
         data: slices.map((s, i) => {
           // "Other" in the quiet stone color; slices in their own color or palette order.
-          let color = palette.length ? (s.other ? palette[8 % palette.length] : pickSeriesColor(display, s.original, i, palette)) : undefined;
+          let color = palette.length ? (s.other ? ctx.palette?.other : pickSeriesColor(display, s.original, sliceSlots[i] ?? -1, palette, ctx.palette?.other)) : undefined;
           const rule = rules.length ? ruleFor(s.value, metricName(metric!), rules) : null;
           if (rule) color = toneColors(ctx)[rule.tone] ?? color;
           return {
@@ -659,7 +675,7 @@ export function pieOption(
             // A colored slice always says its value, with ▲ / ▼ (not color alone).
             ...(rule
               ? {
-                  label: { show: true, formatter: `${s.name}\n${ruleMarker(rule)} ${format(s.value)}`, fontSize: 11, ...(ctx.labelColor ? { color: ctx.labelColor } : {}) },
+                  label: { show: true, formatter: `${s.name}\n${ruleMarker(rule)} ${format(s.value)}`, fontSize: 12, ...(ctx.labelColor ? { color: ctx.labelColor } : {}) },
                   labelLine: { show: true },
                 }
               : {}),

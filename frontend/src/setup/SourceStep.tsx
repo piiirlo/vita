@@ -2,7 +2,7 @@ import { Check, Database, FileText } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { createConnection, getConnection, getDataset, testConnectionDetails, type Connection, type DbType } from "../api.ts";
 import { ErrorAlert } from "../components/ui/alert.tsx";
-import { SkeletonLines } from "../components/ui/skeleton.tsx";
+import GrowLoader from "../components/GrowLoader.tsx";
 import { EMPTY_FORM, portAfterTypeChange, toFields, type FormState } from "../connections/connectionForm.ts";
 import { errorText } from "../datasets/format.ts";
 import type { SetupDraft } from "./draft.ts";
@@ -93,7 +93,7 @@ function DatabaseSource({ draft, onChange }: Props) {
   }, [draft.connectionId, saved, onChange]);
 
   if (draft.connectionId !== null) {
-    if (!saved) return <SkeletonLines lines={1} label="Loading the connection…" className="mt-5 max-w-md" />;
+    if (!saved) return <GrowLoader label="Loading the connection…" className="mt-5 max-w-md" />;
     return (
       <Connected
         title="Connected"
@@ -225,7 +225,7 @@ function FileSource({ draft, onChange }: Props) {
   }
   return (
     <div className="setup-upload">
-      <Suspense fallback={<SkeletonLines lines={2} label="Loading…" />}>
+      <Suspense fallback={<GrowLoader label="Loading…" />}>
         <UploadPage
           embedded
           onCreated={(datasetId) => {

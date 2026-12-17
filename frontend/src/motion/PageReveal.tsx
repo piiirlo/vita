@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { motionOn, pop, revealCards, revealGridItems, revealRows, revealTiles } from "./ignara.ts";
+import { motionOn, pop, revealCards, revealGridItems, revealRows, revealTiles } from "./vita.ts";
 
-// What enters, and how (Ignara's page hooks: overview / sales / customers / products).
+// What enters, and how.
 const ROWS = "tr.stagger-item"; // table rows: 8px, 0.02s apart, after 0.3s
 const TILES = ".folder, .dash-card"; // tiles: tilted rise, 0.07s apart
 const GRID = ".tile-enter"; // dashboard tiles (react-grid-layout owns their transform)
@@ -13,7 +13,7 @@ const CARD_WINDOW_MS = 800;
 
 /**
  * Wraps a page: elements that mount inside it (now or when their data arrives) enter the way
- * Ignara's do. Each element animates once, when it is added (a refresh keeps the elements, so
+ * the house motion does. Each element animates once, when it is added (a refresh keeps the elements, so
  * it never replays). Runs in a MutationObserver callback, before the browser paints, so
  * nothing flashes in its final place first. Off under reduced motion and tests.
  */

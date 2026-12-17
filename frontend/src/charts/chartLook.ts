@@ -1,8 +1,8 @@
 /**
- * Ignara's chart look and entrances, applied to every ECharts option just before it is drawn
+ * Vita's chart look and entrances, applied to every ECharts option just before it is drawn
  * (EChart.tsx), so the 15 chart builders stay as they are. Pure: returns a new option.
  *
- * From Ignara's chart code (its charts are hand-built SVG animated with GSAP):
+ * The house chart style:
  * - lines: a smooth curve, 2.4px, round caps; an area fills with a gradient of its color
  *   (26% → 0); the line draws in 1.2s power2.inOut, a comparison line fades in after 0.6s;
  *   hovering shows a 10px dot filled with the page color, ringed in the series color.
@@ -15,7 +15,7 @@
  */
 import type { EChartsOption } from "echarts";
 
-export type IgnaraTokens = {
+export type LookTokens = {
   /** The card the chart sits on (hover dot fill, borders between cells / slices). */
   surface?: string;
   /** card-2: the rails of horizontal bars. */
@@ -24,6 +24,8 @@ export type IgnaraTokens = {
   surface3?: string;
   /** Quiet data (stems, bead rings). */
   data?: string;
+  /** The Vita palette's first color: one series is clay. */
+  series1?: string;
   text?: string;
   accent?: string;
   accentFrom?: string;
@@ -33,13 +35,13 @@ export type IgnaraTokens = {
   accentFg?: string;
 };
 
-/** Ignara components drawn on top of what a builder made (EChart's `look`). */
+/** Vita components drawn on top of what a builder made (EChart's `look`). */
 export type ChartLook = {
-  /** A big number's trend line: Ignara's squiggle (no fill, drawn after 0.3s). */
+  /** A big number's trend line: Vita's squiggle (no fill, drawn after 0.3s). */
   sparkline?: boolean;
   /** Bars as lollipops (stem + bead), with an optional target line. */
   lollipop?: { target: number | null; latest?: boolean };
-  /** A gauge as Ignara's dial: 44 ticks over 270°, the lit ones in ember. */
+  /** A gauge as Vita's dial: 44 ticks over 270°, the lit ones in ember. */
   dial?: boolean;
   /** Series hidden by the legend chips. */
   hiddenSeries?: string[];
@@ -80,7 +82,7 @@ function dataLength(series: Obj): number {
   return Array.isArray(series.data) ? series.data.length : 0;
 }
 
-function styleSeries(series: Obj, option: Obj, tokens: IgnaraTokens, motion: boolean): Obj {
+function styleSeries(series: Obj, option: Obj, tokens: LookTokens, motion: boolean): Obj {
   const s: Obj = { ...series };
   const itemStyle = isObj(s.itemStyle) ? s.itemStyle : {};
   const lineStyle = isObj(s.lineStyle) ? s.lineStyle : {};
@@ -110,7 +112,7 @@ function styleSeries(series: Obj, option: Obj, tokens: IgnaraTokens, motion: boo
     case "bar": {
       const horizontal = isHorizontal(option);
       if (horizontal && !s.stack) {
-        // Ignara's hbars: a 10px rounded rail on a card-2 track, the fill a gradient of its
+        // Vita's hbars: a 10px rounded rail on a card-2 track, the fill a gradient of its
         // color (55% → 100%) with a soft glow, the value at the end of the row.
         s.barWidth = 10;
         s.barMaxWidth = undefined;
@@ -127,7 +129,7 @@ function styleSeries(series: Obj, option: Obj, tokens: IgnaraTokens, motion: boo
               }
             : {}),
         };
-        if (isObj(s.label) && s.label.show) s.label = { ...s.label, position: "right", distance: 10, fontWeight: 700, ...(tokens.text ? { color: tokens.text } : {}) };
+        if (isObj(s.label) && s.label.show) s.label = { ...s.label, position: "right", distance: 10, fontWeight: 600, ...(tokens.text ? { color: tokens.text } : {}) };
       } else if (!s.stack) s.itemStyle = { borderRadius: [8, 8, 3, 3], ...itemStyle };
       if (typeof color === "string")
         s.emphasis = {
@@ -168,9 +170,9 @@ function styleSeries(series: Obj, option: Obj, tokens: IgnaraTokens, motion: boo
   return s;
 }
 
-/** The option with Ignara's look on every series (see the file comment), and the `look`
+/** The option with Vita's look on every series (see the file comment), and the `look`
  * components (lollipops, the dial, the squiggle, chip legends). */
-export function ignaraStyle(option: EChartsOption, tokens: IgnaraTokens, motion: boolean, look: ChartLook = {}): EChartsOption {
+export function chartLook(option: EChartsOption, tokens: LookTokens, motion: boolean, look: ChartLook = {}): EChartsOption {
   let o = option as Obj;
   if (!o.series) return option;
   if (look.dial) o = dial(o, tokens);
@@ -185,7 +187,7 @@ export function ignaraStyle(option: EChartsOption, tokens: IgnaraTokens, motion:
     );
   if (look.lollipop && motion) series = series.map((s) => (isObj(s) && s.type === "scatter" ? { ...s, ...beadTiming(s) } : s));
   const out: Obj = { ...o, series: Array.isArray(raw) ? series : series[0] };
-  // Horizontal bars: the row names read like Ignara's (13.5px, semibold).
+  // Horizontal bars: the row names read like Vita's (13.5px, semibold).
   if (isHorizontal(o) && asArray(o.series as Obj | Obj[]).some((x) => isObj(x) && x.type === "bar")) {
     const y = asArray(o.yAxis as Obj | Obj[] | undefined);
     const grid = asArray(o.grid as Obj | Obj[] | undefined)[0];
@@ -209,7 +211,7 @@ export function ignaraStyle(option: EChartsOption, tokens: IgnaraTokens, motion:
   return out;
 }
 
-// ---------- lollipop (Ignara's "beads": stem + bead, ember at or above the target) ----------
+// ---------- lollipop ("beads": stem + bead, ember at or above the target) ----------
 
 const valueOf = (d: unknown): number | null => {
   const v = isObj(d) ? d.value : d;
@@ -224,7 +226,7 @@ function beadTiming(s: Obj): Obj {
   return { animationDuration: 1100, animationEasing: "exponentialOut", animationDelay: (i: number) => 200 + i * (500 / n) };
 }
 
-/** A stem: transparent at the base, the color from 40% up (Ignara's linear-gradient(to top,
+/** A stem: transparent at the base, the color from 40% up (linear-gradient(to top,
  * transparent, var(--data) 40%)). */
 const stemFill = (from: string, to: string, at = 0.4) => ({
   type: "linear" as const,
@@ -240,14 +242,16 @@ const stemFill = (from: string, to: string, at = 0.4) => ({
 });
 
 /** `latest`: the x axis is time, so the last bead is "today" (ink). */
-function lollipop(o: Obj, t: IgnaraTokens, target: number | null, latest: boolean): Obj {
+function lollipop(o: Obj, t: LookTokens, target: number | null, latest: boolean): Obj {
   const all = asArray(o.series as Obj | Obj[]);
   const bars = all.filter((s) => isObj(s) && s.type === "bar");
   if (bars.length !== 1) return o;
   const bar = bars[0]!;
   const data = (Array.isArray(bar.data) ? bar.data : []) as unknown[];
   const dense = data.length > 20;
-  const base = t.data ?? "#888888";
+  // One series is clay (the Vita palette's first color), unless the builder set its own.
+  const seriesColor = isObj(bar.itemStyle) && typeof bar.itemStyle.color === "string" ? bar.itemStyle.color : null;
+  const base = seriesColor ?? t.series1 ?? t.data ?? "#888888";
   const over = (v: number | null) => target !== null && v !== null && v >= target;
   const last = data.length - 1;
   const stems: Obj[] = [];
@@ -301,8 +305,8 @@ function lollipop(o: Obj, t: IgnaraTokens, target: number | null, latest: boolea
               backgroundColor: t.accent ?? base,
               borderRadius: 7,
               padding: [2, 8],
-              fontSize: 11,
-              fontWeight: 700,
+              fontSize: 12,
+              fontWeight: 600,
             },
             data: [{ yAxis: target }],
           },
@@ -319,6 +323,9 @@ function lollipop(o: Obj, t: IgnaraTokens, target: number | null, latest: boolea
     z: 3,
     ...(bar.yAxisIndex !== undefined ? { yAxisIndex: bar.yAxisIndex } : {}),
     label: isObj(bar.label) && bar.label.show ? { ...bar.label, position: "top", distance: 10 } : { show: false },
+    // Value labels never pile up on dense beads: the ones that would overlap are hidden (the
+    // tooltip still has every value).
+    labelLayout: { hideOverlap: true },
     tooltip: { show: false },
     emphasis: { scale: 1.25 },
   };
@@ -327,13 +334,13 @@ function lollipop(o: Obj, t: IgnaraTokens, target: number | null, latest: boolea
   return { ...o, series };
 }
 
-// ---------- gauge: Ignara's dial ----------
+// ---------- gauge: Vita's dial ----------
 
 const DIAL_TICKS = 44;
 
-/** Ignara's dial: 44 ticks over 270° (from -225°), card-3; the first `share × 44` lit in an
+/** Vita's dial: 44 ticks over 270° (from -225°), card-3; the first `share × 44` lit in an
  * ember gradient (or the color of the band the value is in). The value in the middle. */
-function dial(o: Obj, t: IgnaraTokens): Obj {
+function dial(o: Obj, t: LookTokens): Obj {
   const all = asArray(o.series as Obj | Obj[]);
   const main = all[0];
   if (!isObj(main) || main.type !== "gauge") return o;
@@ -387,7 +394,7 @@ function dial(o: Obj, t: IgnaraTokens): Obj {
   const title = isObj(main.title) ? main.title : {};
   const track: Obj = {
     ...ticks(DIAL_TICKS, t.surface3 ?? "#cccccc"),
-    title: { show: true, offsetCenter: [0, "22%"], fontSize: 11, fontWeight: 600, width: 90, overflow: "truncate", ...(title.color ? { color: title.color } : {}) },
+    title: { show: true, offsetCenter: [0, "30%"], fontSize: 12, fontWeight: 600, width: 90, overflow: "truncate", ...(title.color ? { color: title.color } : {}) },
     detail: { ...(isObj(main.detail) ? main.detail : {}), show: true, offsetCenter: [0, "-6%"], fontSize: 26, fontWeight: 600, valueAnimation: false },
     data: [{ value: 0, name: typeof point.name === "string" ? point.name : "" }],
   };

@@ -114,13 +114,15 @@ export default function DatasetNewPage() {
   if (connections?.length === 0) {
     return (
       <EmptyState
-        title="A dataset needs a database connection first"
+        title="Connect a database first"
         action={
           <Link to={projectPath("/connections/new")} className="button primary">
             Add a connection
           </Link>
         }
-      />
+      >
+        A dataset is a table or a saved query on one of the project's databases.
+      </EmptyState>
     );
   }
 

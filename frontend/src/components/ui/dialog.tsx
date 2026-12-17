@@ -23,7 +23,7 @@ export function Modal({ title, onClose, children, label, wide, onSubmit, classNa
   const body = (
     <>
       <div className="mb-4 flex items-start gap-3">
-        <DialogPrimitive.Title className="m-0 flex-1 border-0 p-0 font-display text-xl font-bold normal-case tracking-[-0.015em] text-text">
+        <DialogPrimitive.Title className="m-0 flex-1 border-0 p-0 font-display text-xl font-medium normal-case tracking-normal text-text">
           {title}
         </DialogPrimitive.Title>
         <DialogPrimitive.Close

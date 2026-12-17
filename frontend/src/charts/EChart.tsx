@@ -14,9 +14,9 @@ import { useEffect, useRef } from "react";
 import { useReducedMotion } from "../motion/useReducedMotion.ts";
 import { useTheme } from "../theme/theme.ts";
 import { paperVar } from "../lib/cssVar.ts";
-import { motionOn } from "../motion/ignara.ts";
+import { motionOn } from "../motion/vita.ts";
 import { registerVitaTheme } from "./echartsTheme.ts";
-import { ignaraStyle, type ChartLook, type IgnaraTokens } from "./ignaraStyle.ts";
+import { chartLook, type ChartLook, type LookTokens } from "./chartLook.ts";
 
 // Bundled locally and tree-shaken: only the chart types Vita draws (the title is the donut's
 // center label; mark areas shade incomplete periods of area charts; the continuous visual map
@@ -46,7 +46,7 @@ type Props = {
   label: string;
   /** A click on a series element (bar, slice, box, country...): ECharts' event params. */
   onItemClick?: (params: EChartClick) => void;
-  /** Ignara components drawn on top of the option (lollipops, the dial, legend chips...). */
+  /** Vita components drawn on top of the option (lollipops, the dial, legend chips...). */
   look?: ChartLook;
 };
 
@@ -55,12 +55,13 @@ export type EChartClick = { dataIndex: number; seriesIndex?: number; name?: stri
 
 /** An ECharts instance that follows its container's size and the Vita theme. Switching the
  * theme (or the reduced-motion setting) rebuilds the chart: ECharts 5 can't re-theme a live one. */
-/** The tokens the Ignara look draws with (canvas can't read CSS variables). */
-const tokens = (): IgnaraTokens => ({
+/** The tokens the Vita look draws with (canvas can't read CSS variables). */
+const tokens = (): LookTokens => ({
   surface: paperVar("--surface"),
   surface2: paperVar("--surface-2"),
   surface3: paperVar("--surface-3"),
   data: paperVar("--data"),
+  series1: paperVar("--series-1"),
   text: paperVar("--text"),
   accent: paperVar("--accent"),
   accentFrom: paperVar("--accent-from"),
@@ -70,9 +71,9 @@ const tokens = (): IgnaraTokens => ({
   accentFg: paperVar("--accent-fg"),
 });
 
-/** The option as drawn: Ignara's series look and entrances on top of what the builders made. */
+/** The option as drawn: Vita's series look and entrances on top of what the builders made. */
 const styled = (option: EChartsOption, reducedMotion: boolean, look: ChartLook | undefined) =>
-  ignaraStyle(option, tokens(), !reducedMotion && motionOn(), look);
+  chartLook(option, tokens(), !reducedMotion && motionOn(), look);
 
 export default function EChart({ option, className, label, onItemClick, look }: Props) {
   const ref = useRef<HTMLDivElement>(null);

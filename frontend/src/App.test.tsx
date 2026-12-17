@@ -75,7 +75,7 @@ describe("login", () => {
     expect(new URLSearchParams(router.state.location.search).get("next")).toBe("/charts?q=x");
     expect(screen.queryByRole("link", { name: "Charts" })).not.toBeInTheDocument(); // no nav
 
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "admin" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret password" } });
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
@@ -91,7 +91,7 @@ describe("login", () => {
     mockBackend();
     renderApp("/dashboards");
     await screen.findByRole("form", { name: "Log in" });
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "admin" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "nope" } });
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Wrong username or password.");
@@ -112,11 +112,11 @@ describe("login", () => {
 
     backend.expireSession();
     fireEvent.click(screen.getByRole("link", { name: "Dashboards" }));
-    expect(await screen.findByText("Your session has ended. Please log in again.")).toBeInTheDocument();
+    expect(await screen.findByText("Your session ended. Log in again to go on.")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
 
     // Log in again, then log out from the menu.
-    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } });
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "admin" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret password" } });
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
     await screen.findByRole("heading", { name: "Dashboards" });

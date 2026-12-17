@@ -100,7 +100,7 @@ export function ruledItem(
     label: {
       show: true,
       formatter: () => `${ruleMarker(rule)} ${format(value)}`,
-      fontSize: 11,
+      fontSize: 12,
       ...(labelColor ? { color: labelColor } : {}),
     },
     // Line / area points: shown even when the series hides its points.
@@ -109,16 +109,24 @@ export function ruledItem(
   };
 }
 
-/** The palette index (1-10) the user picked for a series, by its original name. */
+/** The palette index (1-8) the user picked for a series, by its original name. */
 export function seriesColorIndex(display: DisplayOptions, name: string): number | null {
   return display.series_colors?.[name] ?? null;
 }
 
-/** The color of a series / slice: the user's pick, else the palette in order. */
-export function pickSeriesColor(display: DisplayOptions, name: string, index: number, palette: string[]): string | undefined {
+/** The color of a series / slice: the user's pick, else its palette slot (charts/palette.ts
+ * assignSlots: the color follows the value); slot -1 = folded into the gray "Other". */
+export function pickSeriesColor(
+  display: DisplayOptions,
+  name: string,
+  slot: number,
+  palette: string[],
+  other?: string,
+): string | undefined {
   const picked = seriesColorIndex(display, name);
   if (picked && palette[picked - 1]) return palette[picked - 1];
-  return palette.length ? palette[index % palette.length] : undefined;
+  if (slot < 0) return other ?? palette[palette.length - 1];
+  return palette.length ? palette[slot % palette.length] : undefined;
 }
 
 /** Table / pivot cells: the rule's tone as a class and its marker. */

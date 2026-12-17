@@ -29,6 +29,7 @@ import { filterLabel } from "./filters.ts";
 import { Modal, ModalActions } from "../components/ui/dialog.tsx";
 import { projectPath } from "../projects/paths.ts";
 import { atLeast, useRole } from "../projects/roles.ts";
+import GrowLoader from "../components/GrowLoader.tsx";
 
 type Props = {
   tile: ChartTileSpec;
@@ -66,7 +67,7 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
   const [loading, setLoading] = useState(true);
   const [ownRefresh, setOwnRefresh] = useState(0);
   const [showSql, setShowSql] = useState(false);
-  // The tile's range switch (Ignara's 14 days / 30 days / 13 weeks): null = the chart's own.
+  // The tile's range switch (14 days / 30 days / 13 weeks): null = the chart's own.
   const [range, setRange] = useState<RangeKind | null>(null);
 
   const measured = inView !== null;
@@ -302,7 +303,7 @@ function additive(metric: MetricRef, dataset: Dataset | null): boolean {
 }
 
 /**
- * Ignara's chart header figures (its "Takings against target"): the headline (the total, or
+ * The chart header figures: the headline (the total, or
  * the average for non-additive metrics), the target figures when a lollipop has one, the best
  * period, and the range switch. One metric over time only.
  */
@@ -389,20 +390,11 @@ function TileFigures({
   );
 }
 
-/** Shimmering placeholder shaped like the chart that is loading (no spinner, no layout jump). */
+/** The small Grow loader in the middle of a tile while its chart loads. */
 function TileSkeleton({ viz }: { viz: string | undefined }) {
   return (
-    <div className={`tile-skeleton tile-skeleton-${viz ?? "chart"}`} role="status" aria-label="Loading chart">
-      {viz === "big_number" ? (
-        <>
-          <span className="skeleton tile-skeleton-value" />
-          <span className="skeleton tile-skeleton-line" />
-        </>
-      ) : viz === "table" ? (
-        Array.from({ length: 5 }, (_, i) => <span key={i} className="skeleton tile-skeleton-line" />)
-      ) : (
-        <span className="skeleton tile-skeleton-plot" />
-      )}
+    <div className={`tile-skeleton tile-skeleton-${viz ?? "chart"}`}>
+      <GrowLoader size="sm" label="Loading the chart" showLabel={false} />
     </div>
   );
 }

@@ -51,7 +51,7 @@ export function worldMapOption(state: ChartState, match: CountryMatch, dataset: 
   const values = [...match.values.values()];
   const min = values.length ? Math.min(...values) : 0;
   const max = values.length ? Math.max(...values) : 1;
-  const colors = scaleColors(ctx);
+  const colors = scaleColors(ctx, min, max);
   const t = ctx.tokens ?? {};
   return {
     tooltip: {

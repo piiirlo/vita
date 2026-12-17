@@ -8,26 +8,30 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: var(--font-ui);
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text);
   background-color: var(--bg);
+  /* the interface and tables: Inter 400, 14px (the type scale's "Table"); body copy that
+     reads as prose uses --type-body (15px) */
   font-size: 14px;
-  line-height: 1.45;
-  /* every number lines up (Urbanist has tabular figures) */
+  line-height: 1.5;
+  /* every number lines up */
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Titles: Urbanist, semibold, tight. */
+/* Titles: Urbanist 500. Tight tracking only from 28px (the reference's rule: -2% there);
+   smaller titles keep zero spacing. */
 h1,
 h2,
 h3,
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
-/* Numbers and small labels: Urbanist with tabular figures (--font-mono is the UI face). */
+/* Numbers and small labels: Inter with tabular figures (--font-mono is the UI face). */
 .mono,
 .num,
 .font-mono {
@@ -52,7 +56,7 @@ pre,
   background: var(--accent-soft);
 }
 
-/* The theme switch is a circular reveal (motion/ignara.ts themeReveal): no cross-fade. */
+/* The theme switch is a circular reveal (motion/vita.ts themeReveal): no cross-fade. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
