@@ -64,6 +64,8 @@ One part at a time, in order:
     (wordmark + three rising bars, favicon / app / PWA icons), type (Urbanist 500 titles and
     key figures, Inter UI, JetBrains Mono code; max weight 600, sentence case), the Vita chart
     palette, the Grow loader, login and empty states, copy pass, template names removed.
+    Round 2 *(done)*: client color palettes (per project, shared by admins, dashboard
+    overrides, fixed value colors, checks + "Suggest a better order", JSON import / export).
 
 **Out of scope for v1:** configurable permissions (roles are fixed), chart types beyond the 15
 of Part 11.
@@ -242,6 +244,20 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     entry committed with the change; `GET /api/projects/{id}/activity?before=` (owners). Query history has `user_id`: users see their
     own. Tests: `tests/test_permissions.py` (each role × each endpoint; the conftest user is an
     admin).
+  - Client palettes (Part 20 round 2): `app/palettes/` (no FastAPI): `colors.py` (Lab, CIEDE2000,
+    WCAG, Machado protan / deutan, `dark_version`: L* +8 within 58-84, same hue), `validate.py`
+    (the Round 1 rules as warnings, never blocking: contrast 3:1 on each card, lightness band,
+    chroma, ΔE pairs / neighbors, colorblind neighbors; **frontend `palettes/validate.ts` has the
+    same rules and wording: change both**, `palettes.test.ts` pins the backend's results),
+    `resolve.py` (`usable` = same project or shared; dashboard palette > project palette > Vita;
+    value colors: dashboard's over the palette's, case-insensitive). Table `chart_palettes`
+    (project, name unique per project, colors / dark_colors 2-12, value_colors, is_shared);
+    `projects.palette_id`, `dashboards.palette_id` / `value_colors` (SET NULL; migration 0023).
+    API `app/api/palettes.py`: `/api/palettes` (Editors of the project; shared ones: admins;
+    unsharing clears other projects' references; `/check`, `/import`, `/{id}/export` =
+    `{format: "vita-palette", version: 1, ...}`) and `/api/projects/{id}/palette` (GET viewers,
+    PUT editors). `DashboardOut.palette` and `RenderOut.palette` carry the effective colors, so
+    viewers, share links and report renders never list palettes. Activity object "palette".
   - Reports and alerts (Part 19): `app/schedules/` (no FastAPI routes) + `app/api/schedules.py`
     (`/api/schedules`). Tables `schedules` (kind report / alert; target dashboard / chart /
     connection + SQL; recipient user ids + outside emails; frequency every (minutes, alerts) /
@@ -641,6 +657,21 @@ This folder may contain the Apache Superset source code. It is **read-only refer
     Grow bars + label for every loading state; `size="sm"` in tiles / buttons; `StillBars`), `usePageTitle("…")` in every page (tab title "X · Vita"). Primitives in
     `components/ui/` (Button, Input, Select, Dialog, AlertDialog, DropdownMenu, Tabs, Tooltip,
     Skeleton, ErrorAlert); class recipes in `ui/variants.ts`; `cn()` in `lib/cn.ts`.
+  - Client palettes (Part 20 round 2): `charts/PaletteContext.ts` (the API's EffectivePalette,
+    provided by DashboardPage (share links too), RenderPage and the chart editor via
+    `palettes/useEditorPalette.ts`: the `?dashboard=` / `?target=` dashboard's, else the
+    project's); ChartView's `useDrawColors` → `resolveEffective` (charts/palette.ts): no colors =
+    Vita tokens; client colors per theme, filled by `expandColors` (shades / tints in LCh, same
+    hue, up to min(3N, 12)), then gray "Other" (`paletteSize` in options.ts sets the fold and
+    slot counts); `values` = fixed colors, lowercased, dark mode gets `darkVersion`.
+    `pickSeriesColor(display, name, slot, colors, resolved)`: fixed value color > the user's
+    pick > the slot. The color memory's scope starts with the palette's key. UI:
+    `palettes/ChartColorsPanel.tsx` (project page, Editors: default, list, New / Import /
+    Export / Delete), `PaletteEditor.tsx` (lazy; pickers, dark "Auto", warnings, Suggest a
+    better order, `PalettePreview`: SVG bar / line / pie in `data-theme` islands — tokens.css
+    has `:root, [data-theme="light"]` for that), `DashboardColorsDialog.tsx` (dashboard
+    "Colors", saved through `saveSettings`). A palette's colors are data (inline styles), not
+    tokens.
   - Theme: `src/theme/theme.ts` (light / dark / system, localStorage `vita.theme` in try/catch,
     `data-theme` on <html>). `index.html` repeats the logic inline so there is no flash; keep
     them in sync. ECharts themes come from the tokens at runtime (`charts/echartsTheme.ts`,
@@ -723,7 +754,7 @@ Older looks: `design/projects-prototype.html` (Part 14, Ink / Paper / Clay), `de
   (`--series-other`), sequential = the clay ramp `--seq-1..5`, diverging = ink blue / gray /
   clay `--div-neg|mid|pos` (never red / green; used when values cross zero). Colors follow
   the value: `assignSlots(scope, names)` keeps a value's slot for the page session per scope
-  (ChartView's `colorScope` = dataset + series column), so filtering never repaints the rest.
+  (`colorScopeFor` in charts/palette.ts: palette + **the chart** (its id; `new:<dataset>` while unsaved) + series column; ChartView takes `chartId` from tiles, the editor and RenderPage), so filtering never repaints the rest and a chart gets the same colors wherever it is drawn (a dataset-wide scope let whichever chart drew first claim clay: `charts/colorConsistency.test.tsx`).
   One series = clay; over 8, `foldSeries` folds the smallest into "Other" (summed when the
   metric adds up). Status colors (danger / warning / success) are never series.
 - **Errors never rely on color**: danger color + icon + the word "Error" (`ErrorAlert`, the

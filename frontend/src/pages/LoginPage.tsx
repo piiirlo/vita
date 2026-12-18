@@ -97,7 +97,7 @@ export default function LoginPage() {
           />
         </label>
         <button type="submit" className="primary login-submit" disabled={busy || secondsLeft > 0}>
-          {busy ? <GrowLoader size="sm" label="Logging in…" className="login-busy" /> : "Log in"}
+          {busy ? <GrowLoader place="inline" label="Logging in…" className="login-busy" /> : "Log in"}
         </button>
       </form>
     </div>

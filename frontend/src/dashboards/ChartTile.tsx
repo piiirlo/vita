@@ -239,6 +239,7 @@ export default function ChartTile({ tile, info, editing, onRemove }: Props) {
               previous={data.previous}
               total={data.total}
               dataset={data.dataset}
+              chartId={tile.chart_id}
               onSelect={onCrossSelect && !editing ? (selection) => onCrossSelect(tile.id, selection) : undefined}
             />
             {data.state.vizType === "big_number" && (
@@ -394,7 +395,7 @@ function TileFigures({
 function TileSkeleton({ viz }: { viz: string | undefined }) {
   return (
     <div className={`tile-skeleton tile-skeleton-${viz ?? "chart"}`}>
-      <GrowLoader size="sm" label="Loading the chart" showLabel={false} />
+      <GrowLoader place="tile" label="Loading the chart" showLabel={false} />
     </div>
   );
 }

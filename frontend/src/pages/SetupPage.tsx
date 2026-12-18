@@ -108,7 +108,7 @@ export default function SetupPage({ mode }: { mode: "project" | "add" }) {
   if (!ctx) return null;
   if (error && !draft) return <ErrorAlert>{error}</ErrorAlert>;
   if (!draft || (mode === "add" && (!datasets || !connections))) {
-    return <GrowLoader label="Loading…" className="max-w-xl" />;
+    return <GrowLoader label="Loading…" />;
   }
 
   const index = steps.indexOf(step);

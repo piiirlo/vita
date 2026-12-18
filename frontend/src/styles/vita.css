@@ -547,3 +547,21 @@
   width: clamp(92px, 45%, 260px);
   height: clamp(30px, 24cqh, 110px);
 }
+
+/* ---------- the Grow loader's placement (components/GrowLoader.tsx) ----------
+   Zero specificity and the base layer: a call site's own size (.diagram, .map-skeleton,
+   .setup-loading) wins. Page: centered in the content area (its height is set to the rest of
+   the window by the component); tile: centered in its own box; bars over the label. */
+:where(.grow-page, .grow-tile) {
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  width: 100%;
+  text-align: center;
+}
+:where(.grow-tile) {
+  flex: 1;
+  gap: 10px;
+  height: 100%;
+  min-height: 96px;
+}

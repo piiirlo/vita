@@ -381,7 +381,7 @@ function ValuesPicker({
           {error}
         </p>
       ) : options === null ? (
-        <GrowLoader size="sm" label="Loading values" showLabel={false} className="dfilter-skeleton" />
+        <GrowLoader place="inline" label="Loading values" showLabel={false} className="dfilter-skeleton" />
       ) : (
         <ul className="dfilter-options" aria-label={`${filterLabel(def)} values`}>
           {[...extra, ...shown].map((v) => (

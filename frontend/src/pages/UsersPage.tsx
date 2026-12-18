@@ -83,7 +83,7 @@ export default function UsersPage() {
       />
       <SettingsCard />
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!users && !error && <GrowLoader label="Loading users…" className="max-w-xl" />}
+      {!users && !error && <GrowLoader label="Loading users…" />}
       {users && (
         <div className="card">
           <table className="users-table">

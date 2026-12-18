@@ -131,7 +131,7 @@ export default function SchemaDiagram({ connectionId, dbType, schema }: Props) {
   if (error) return <ErrorAlert>{error}</ErrorAlert>;
   if (!diagram || !layout) {
     return (
-      <GrowLoader label="Loading the diagram" className="diagram diagram-loading" />
+      <GrowLoader place="tile" label="Loading the diagram" className="diagram" />
     );
   }
   if (diagram.tables.length === 0) return <p className="muted pad">No tables in {schema}.</p>;

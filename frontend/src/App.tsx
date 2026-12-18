@@ -42,7 +42,7 @@ const RenderPage = lazy(() => import("./pages/RenderPage.tsx"));
 const SetupPage = lazy(() => import("./pages/SetupPage.tsx"));
 
 const lazyPage = (page: ReactNode, what: string) => (
-  <Suspense fallback={<GrowLoader label={`Loading ${what}…`} className="page-pad max-w-xl" />}>{page}</Suspense>
+  <Suspense fallback={<GrowLoader label={`Loading ${what}…`} />}>{page}</Suspense>
 );
 
 /** Login gate: everything except /login needs a logged-in user. */

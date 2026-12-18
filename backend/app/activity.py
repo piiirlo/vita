@@ -25,6 +25,7 @@ ObjectType = Literal[
     "dashboard",
     "share",
     "schedule",
+    "palette",
 ]
 
 

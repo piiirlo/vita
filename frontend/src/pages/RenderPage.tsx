@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { closeShared, errorText, openRender, type DashboardTile, type RenderBundle } from "../api.ts";
 import ChartView from "../charts/ChartView.tsx";
+import { PaletteContext } from "../charts/PaletteContext.ts";
 import { DatasetCache, loadTileData, type DashboardFilters, type TileData } from "../dashboards/tileData.ts";
 import { GRID_COLUMNS, GRID_MARGIN, ROW_HEIGHT, tileHeight } from "../dashboards/layout.ts";
 import { renderMarkdown } from "../dashboards/markdown.ts";
@@ -48,9 +49,11 @@ export default function RenderPage() {
   }
   const { bundle } = state;
   return (
-    <div className="render-page" data-render-open="ok">
-      {bundle.mode === "pdf" ? <PdfLayout bundle={bundle} /> : <ImageList bundle={bundle} />}
-    </div>
+    <PaletteContext.Provider value={bundle.palette ?? null}>
+      <div className="render-page" data-render-open="ok">
+        {bundle.mode === "pdf" ? <PdfLayout bundle={bundle} /> : <ImageList bundle={bundle} />}
+      </div>
+    </PaletteContext.Provider>
   );
 }
 
@@ -185,6 +188,7 @@ function RenderChart({ chartId, datasets, filters, dashboardId, width, height, l
               previous={data.previous}
               total={data.total}
               dataset={data.dataset}
+              chartId={chartId}
             />
           )
         )}

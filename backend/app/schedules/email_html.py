@@ -111,8 +111,7 @@ def _section_html(section: Section) -> str:
         )
         body = (
             '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
-            f'style="border-collapse:collapse;"><tr>{head}</tr>{rows}</table>'
-            + more
+            f'style="border-collapse:collapse;"><tr>{head}</tr>{rows}</table>' + more
         )
     else:
         body = ""

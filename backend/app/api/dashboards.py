@@ -14,7 +14,9 @@ from app.api.auth import CurrentUser
 from app.api.projects import resolve_project, same_project
 from app.dashboard_grid import GRID_COLUMNS, first_free_spot
 from app.db import get_db
-from app.models import Chart, Dashboard, DashboardChart, Dataset, User
+from app.models import Chart, ChartPalette, Dashboard, DashboardChart, Dataset, User
+from app.palettes.resolve import for_dashboard as palette_for_dashboard
+from app.palettes.resolve import usable
 from app.permissions import project_ids, require_role
 from app.schemas.dashboards import (
     MAX_TILES,
@@ -79,6 +81,9 @@ def _out(db: Session, dashboard: Dashboard) -> DashboardOut:
         cache_ttl=dashboard.cache_ttl,
         filters=dashboard.filters or [],
         cross_filtering=dashboard.cross_filtering,
+        palette_id=dashboard.palette_id,
+        value_colors=dict(dashboard.value_colors or {}),
+        palette=palette_for_dashboard(db, dashboard),
         charts={
             c.id: DashboardChartInfo(id=c.id, name=c.name, viz_type=c.viz_type) for c in charts
         },
@@ -161,6 +166,15 @@ def _apply(db: Session, dashboard: Dashboard, payload: DashboardIn, user: User) 
         dashboard.cross_filtering = payload.cross_filtering
     elif dashboard.cross_filtering is None:
         dashboard.cross_filtering = True
+    if "palette_id" in payload.model_fields_set:
+        palette = db.get(ChartPalette, payload.palette_id) if payload.palette_id else None
+        if payload.palette_id is not None and not usable(palette, dashboard.project_id):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Palette not found in this project.")
+        dashboard.palette_id = payload.palette_id
+    if payload.value_colors is not None:
+        dashboard.value_colors = payload.value_colors
+    elif dashboard.value_colors is None:
+        dashboard.value_colors = {}
 
 
 def _set_filters(db: Session, dashboard: Dashboard, filters: list[DashboardFilterDef]) -> None:
@@ -288,6 +302,8 @@ def duplicate_dashboard(dashboard_id: int, db: DbSession, user: CurrentUser) -> 
         cache_ttl=source.cache_ttl,
         filters=list(source.filters or []),
         cross_filtering=source.cross_filtering,
+        palette_id=source.palette_id,
+        value_colors=dict(source.value_colors or {}),
     )
     _set_layout(db, copy, [dict(t) for t in source.layout])
     db.add(copy)

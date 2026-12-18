@@ -24,8 +24,8 @@ export const buttonVariants = cva(
         inverse: "bg-inverse text-inverse-fg hover:brightness-110",
       },
       size: {
-        sm: "h-8 px-3 text-[12.5px] rounded-[10px] [&_svg]:size-4",
-        md: "h-10 px-4 text-[13.5px] rounded-button [&_svg]:size-[18px]",
+        sm: "h-8 px-3 text-[13px] rounded-[10px] [&_svg]:size-4",
+        md: "h-10 px-4 text-[14px] rounded-button [&_svg]:size-[18px]",
         lg: "h-[52px] px-[22px] text-[15px] rounded-[15px]",
         icon: "h-10 w-10 p-0 rounded-button",
         "icon-sm": "h-8 w-8 p-0 rounded-[10px]",
@@ -59,7 +59,7 @@ export const menuPanelClass = cn(
 );
 export const menuItemClass = cn(
   "relative flex h-[38px] cursor-pointer select-none items-center gap-2.5 rounded-[10px] px-2.5",
-  "text-[13.5px] font-semibold text-text outline-none",
+  "text-[14px] font-semibold text-text outline-none",
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3",
   "[&_svg]:text-muted",
 );

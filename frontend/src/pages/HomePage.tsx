@@ -79,7 +79,7 @@ export default function HomePage() {
       </header>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!projects && !error && <GrowLoader label="Loading projects…" className="max-w-xl" />}
+      {!projects && !error && <GrowLoader label="Loading projects…" />}
       {projects && (
         <section className="folders" aria-label="Projects">
           {projects.map((p) => (

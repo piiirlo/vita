@@ -11,6 +11,7 @@ from app.api import (
     dashboards,
     datasets,
     health,
+    palettes,
     projects,
     query,
     render,
@@ -76,6 +77,8 @@ app.include_router(users.router, prefix="/api/users", tags=["users"], dependenci
 app.include_router(settings_api.router, dependencies=login_required)
 app.include_router(shares.router, prefix="/api/dashboards", dependencies=login_required)
 app.include_router(schedules.router, dependencies=login_required)
+app.include_router(palettes.router, dependencies=login_required)
+app.include_router(palettes.project_router, dependencies=login_required)
 # Share links check on their own: public links work without a login (app/api/shares.py).
 app.include_router(shares.public_router)
 # The scheduler's browser only (an internal key + a render token; not under /api).

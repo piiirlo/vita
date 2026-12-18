@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpToLine, Mail, Plus, RefreshCw, Share2, Type } from "lucide-react";
+import { PaletteContext } from "../charts/PaletteContext.ts";
+import DashboardColorsDialog from "../palettes/DashboardColorsDialog.tsx";
+import { ArrowUpToLine, Mail, Palette as PaletteIcon, Plus, RefreshCw, Share2, Type } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import {
   getCurrentProject,
@@ -88,6 +90,7 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [coloring, setColoring] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [lastUpdated, setLastUpdated] = useState(() => Date.now());
 
@@ -232,7 +235,14 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
   /** Saves the auto-refresh interval, the cache setting or the filters' defaults (outside edit
    * mode). Resolves the saved dashboard, or null when it failed. */
   async function saveSettings(
-    patch: { refresh_interval?: RefreshInterval; cache_ttl?: number | null; filters?: DashboardFilterDef[]; cross_filtering?: boolean },
+    patch: {
+      refresh_interval?: RefreshInterval;
+      cache_ttl?: number | null;
+      filters?: DashboardFilterDef[];
+      cross_filtering?: boolean;
+      palette_id?: number | null;
+      value_colors?: Record<string, string>;
+    },
     what: string,
   ): Promise<Dashboard | null> {
     if (!dashboard) return null;
@@ -364,7 +374,7 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
   // The Grow loader while the dashboard itself loads (each tile then loads on its own).
   if (!dashboard)
     return (
-      <div className="dashboard-page dash-loading">
+      <div className="dashboard-page">
         <GrowLoader label="Loading the dashboard" />
       </div>
     );
@@ -409,7 +419,19 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
       .join(" · ");
 
   return (
+    <PaletteContext.Provider value={dashboard.palette ?? null}>
     <div className="dashboard-page">
+      {coloring && (
+        <DashboardColorsDialog
+          dashboard={dashboard}
+          onClose={() => setColoring(false)}
+          onSave={async (patch) => {
+            const saved = await saveSettings(patch, "colors");
+            if (saved) toast.success("Dashboard colors saved");
+            return saved !== null;
+          }}
+        />
+      )}
       {sharing && <ShareDialog dashboardId={dashboard.id} onClose={() => setSharing(false)} />}
       {scheduling && (
         <ScheduleDialog
@@ -488,6 +510,11 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
               {canEdit && (
                 <Button onClick={() => setScheduling(true)} title="Email this dashboard's data on a schedule">
                   <Mail size={15} aria-hidden /> Schedule report
+                </Button>
+              )}
+              {canEdit && (
+                <Button onClick={() => setColoring(true)} title="The palette and value colors of this dashboard">
+                  <PaletteIcon size={15} aria-hidden /> Colors
                 </Button>
               )}
               {canEdit && <Button onClick={edit}>Edit</Button>}
@@ -648,5 +675,6 @@ export default function DashboardPage({ sharedId }: { sharedId?: number } = {}) 
         </UnsavedChangesDialog>
       )}
     </div>
+    </PaletteContext.Provider>
   );
 }

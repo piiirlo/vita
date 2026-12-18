@@ -1,6 +1,7 @@
 /** Part 19: scheduled reports and alerts (types mirror backend/app/schemas/schedules.py). */
 
 import type { SavedChart } from "./charts.ts";
+import type { EffectivePalette } from "../charts/palette.ts";
 import type { Dashboard } from "./dashboards.ts";
 import type { Dataset } from "./datasets.ts";
 import { json, request, setSharedItems, withProject } from "./http.ts";
@@ -125,6 +126,8 @@ export type RenderBundle = {
   charts: SavedChart[];
   datasets: Dataset[];
   dashboard: Dashboard | null;
+  /** The colors to draw with (the dashboard's, else the project's palette). */
+  palette?: EffectivePalette | null;
 };
 
 const renderOpens = new Map<string, Promise<RenderBundle>>();

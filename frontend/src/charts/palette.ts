@@ -1,6 +1,6 @@
 /**
- * The Vita palette (Part 20). Chart colors are named palettes of design tokens, so Round 2
- * can register more; "vita" is the only one for now.
+ * Chart palettes (Part 20). The built-in Vita palette is design tokens; client palettes
+ * (Round 2) come from the API as plain colors (`resolveEffective`).
  *
  * Rules:
  * - Categorical: 8 colors in a fixed order (--series-1..8; clay first). One series is clay.
@@ -11,7 +11,11 @@
  * - Sequential: a clay ramp, light to dark (--seq-1..5). Diverging: ink blue / gray / clay
  *   (--div-neg / --div-mid / --div-pos), never red / green.
  * - Status colors (success / warning / danger) are never series.
+ * Client palettes (Round 2): 2-12 colors per theme. With fewer colors than series they are
+ * filled with tints and shades of their own colors (never new hues), then "Other" in gray.
+ * Fixed value colors ("Casablanca" = #1f4e9c, case-insensitive) beat every slot.
  */
+import { darkVersion, fromLch, lch, mix } from "../palettes/color.ts";
 
 export type PaletteTokens = {
   categorical: string[];
@@ -39,7 +43,76 @@ export type ResolvedPalette = {
   other: string;
   sequential: string[];
   diverging: [string, string, string];
+  /** Fixed colors by value, keys lowercased (the current theme's colors). */
+  values?: Record<string, string>;
+  /** Which palette (for the color memory's scope). */
+  key?: string;
 };
+
+/** The colors a dashboard / project draws with (the API's EffectivePalette). */
+export type EffectivePalette = {
+  source: "vita" | "project" | "dashboard";
+  palette_id: number | null;
+  name: string;
+  /** Empty = the built-in Vita palette (the theme's tokens). */
+  colors: string[];
+  dark_colors: string[];
+  value_colors: Record<string, string>;
+};
+
+export const CLIENT_MAX = 12;
+
+/** A client palette's colors filled up to 3 per color (at most 12): the colors, then a
+ * shade and a tint of each (in dark mode the tint first: shades fade on dark cards). */
+export function expandColors(colors: string[], theme: "light" | "dark"): string[] {
+  if (colors.length >= CLIENT_MAX) return colors.slice(0, CLIENT_MAX);
+  // In LCh, so the hue stays the color's own: a shade is darker, a tint lighter and softer.
+  const shade = colors.map((c) => {
+    const [L, C, h] = lch(c);
+    return fromLch(Math.max(12, L - (theme === "dark" ? 14 : 16)), C, h);
+  });
+  const tint = colors.map((c) => {
+    const [L, C, h] = lch(c);
+    return fromLch(Math.min(92, L + (theme === "dark" ? 14 : 18)), C * 0.8, h);
+  });
+  const variants = theme === "dark" ? [tint, shade] : [shade, tint];
+  return [...colors, ...variants.flat()].slice(0, Math.min(CLIENT_MAX, colors.length * 3));
+}
+
+function valuesFor(values: Record<string, string>, theme: "light" | "dark"): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, c]) => [k.trim().toLowerCase(), theme === "dark" ? darkVersion(c) : c]));
+}
+
+/** What charts draw with: the Vita tokens (plus fixed value colors) or a client palette. */
+export function resolveEffective(
+  effective: EffectivePalette | null | undefined,
+  theme: "light" | "dark",
+  read: (token: string) => string,
+): ResolvedPalette {
+  const vita = resolvePalette(read);
+  if (!effective) return vita;
+  const values = valuesFor(effective.value_colors, theme);
+  if (!effective.colors.length) return { ...vita, values };
+  const own = theme === "dark" && effective.dark_colors.length === effective.colors.length ? effective.dark_colors : effective.colors;
+  const first = own[0]!;
+  const card = read("--surface") || (theme === "dark" ? "#2f3135" : "#f7f6f4");
+  const toward = theme === "dark" ? "#ffffff" : "#000000";
+  return {
+    categorical: expandColors(own, theme),
+    other: vita.other,
+    // Sequential: the first color's own ramp, from near the card to deeper than the color.
+    sequential: [mix(first, card, 0.75), mix(first, card, 0.45), first, mix(first, toward, 0.2), mix(first, toward, 0.38)],
+    // Diverging: the second color / gray / the first (the brand's own pair, never red / green).
+    diverging: [own[1] ?? vita.diverging[0], vita.diverging[1], first],
+    values,
+    key: `p${effective.palette_id ?? "x"}`,
+  };
+}
+
+/** A fixed color for a value (case-insensitive), if the palette has one. */
+export function fixedColor(palette: ResolvedPalette | undefined, name: string): string | undefined {
+  return palette?.values?.[name.trim().toLowerCase()];
+}
 
 /** The palette's real colors (canvas can't read CSS variables). */
 export function resolvePalette(read: (token: string) => string, name = DEFAULT_PALETTE): ResolvedPalette {
@@ -53,6 +126,29 @@ export function resolvePalette(read: (token: string) => string, name = DEFAULT_P
 }
 
 // ---------- color follows the value ----------
+
+/** Chart types whose series are its metrics unless a series column is set. */
+export const CARTESIAN_VIZ = new Set(["bar", "line", "area", "combo"]);
+
+/**
+ * The scope a chart's colors are remembered in: the palette, the chart itself (its id, or
+ * "new" + its dataset while unsaved) and what makes its series. One scope per chart, so the
+ * colors depend only on the chart and its own results, never on which other chart was drawn
+ * first: a dashboard tile, a share link, the editor and a report image of the same chart get
+ * the same colors. (A dataset-wide scope let the first chart drawn claim the first color.)
+ */
+export function colorScopeFor(input: {
+  paletteKey: string | undefined;
+  chartId: number | null | undefined;
+  datasetId: number;
+  vizType: string;
+  series: string | null | undefined;
+  dimensions: string[];
+}): string {
+  const chart = input.chartId != null ? `chart:${input.chartId}` : `new:${input.datasetId}`;
+  const by = input.series ?? (CARTESIAN_VIZ.has(input.vizType) ? "metrics" : (input.dimensions[0] ?? "metrics"));
+  return `${input.paletteKey ?? "vita"}|${chart}|${by}`;
+}
 
 /** scope -> value -> palette slot. Lives for the page session (filters, refreshes, tiles that
  * remount): enough for "filtering never repaints the rest". */

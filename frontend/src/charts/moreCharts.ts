@@ -4,13 +4,13 @@ import { isSqlMetric, type ChartDataResult, type Dataset } from "../api.ts";
 import { metricFormatter } from "./display.ts";
 import { toNumber } from "./format.ts";
 import { dimensionLabel, metricLabel, metricName, type ChartState, type GaugeBand, type GaugeTone } from "./model.ts";
-import { OTHER_COLUMN, OTHER_LABEL, seriesLabel, toneColors, type DrawContext } from "./options.ts";
+import { OTHER_COLUMN, OTHER_LABEL, paletteSize, seriesLabel, toneColors, type DrawContext } from "./options.ts";
 import { colorRules, pickSeriesColor, ruleFor, ruleMarker } from "./colorRules.ts";
 import { assignSlots } from "./palette.ts";
 
 /** key -> palette slot, for values drawn in rank order (charts/palette.ts assignSlots). */
-function slotMap(scope: string | undefined, keys: string[]): (key: string) => number {
-  const slots = assignSlots(scope, keys);
+function slotMap(scope: string | undefined, keys: string[], size?: number): (key: string) => number {
+  const slots = assignSlots(scope, keys, size);
   const byKey = new Map(keys.map((k, i) => [k, slots[i] ?? -1]));
   return (key) => byKey.get(key) ?? -1;
 }
@@ -121,11 +121,11 @@ export function treemapOption(state: ChartState, result: ChartDataResult, datase
   const tones = toneColors(ctx);
   const ruleOf = (value: unknown) => (metric && rules.length ? ruleFor(value, metricName(metric), rules) : null);
   // Top-level boxes keep their color when others are filtered away (the color follows the value).
-  const slotOf = slotMap(ctx.colorScope, nodes.filter((n) => !n.other).map((n) => n.name));
+  const slotOf = slotMap(ctx.colorScope, nodes.filter((n) => !n.other).map((n) => n.name), paletteSize(ctx));
   const colorAt = (_i: number, other: boolean, key: string, value: unknown) => {
     const rule = ruleOf(value);
     if (rule && tones[rule.tone]) return tones[rule.tone];
-    return palette.length ? (other ? ctx.palette?.other : pickSeriesColor(state.display, key, slotOf(key), palette, ctx.palette?.other)) : undefined;
+    return palette.length ? (other ? ctx.palette?.other : pickSeriesColor(state.display, key, slotOf(key), palette, ctx.palette)) : undefined;
   };
   type Item = {
     name: string;
@@ -249,7 +249,7 @@ export function funnelOption(state: ChartState, result: ChartDataResult, dataset
   const format = metric ? metricFormatter(state.display, metric, dataset) : (v: unknown) => String(v);
   const steps = funnelSteps(state, result, dataset);
   const palette = ctx.colors?.filter(Boolean) ?? [];
-  const stepSlots = assignSlots(ctx.colorScope, steps.map((s) => s.key));
+  const stepSlots = assignSlots(ctx.colorScope, steps.map((s) => s.key), paletteSize(ctx));
   const max = Math.max(0, ...steps.map((s) => s.value));
   const rules = metric ? colorRules(state.display) : [];
   const tones = toneColors(ctx);
@@ -300,7 +300,7 @@ export function funnelOption(state: ChartState, result: ChartDataResult, dataset
         emphasis: { label: { fontSize: 13 } },
         data: steps.map((s, i) => {
           const rule = ruleOf(s.value);
-          const color = rule && tones[rule.tone] ? tones[rule.tone] : palette.length ? pickSeriesColor(state.display, s.key, stepSlots[i] ?? -1, palette, ctx.palette?.other) : undefined;
+          const color = rule && tones[rule.tone] ? tones[rule.tone] : palette.length ? pickSeriesColor(state.display, s.key, stepSlots[i] ?? -1, palette, ctx.palette) : undefined;
           return { name: s.name, value: s.value, ...(color ? { itemStyle: { color } } : {}) };
         }),
       },

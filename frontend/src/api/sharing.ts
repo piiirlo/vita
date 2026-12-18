@@ -76,7 +76,7 @@ export type ActivityEntry = {
   user_id: number | null;
   user_name: string;
   action: "created" | "changed" | "deleted" | "shared" | "revoked" | "uploaded" | "sent" | "paused" | "resumed";
-  object_type: "project" | "member" | "connection" | "saved_query" | "dataset" | "chart" | "dashboard" | "share" | "schedule";
+  object_type: "project" | "member" | "connection" | "saved_query" | "dataset" | "chart" | "dashboard" | "share" | "schedule" | "palette";
   object_id: number | null;
   object_name: string;
   detail: string | null;

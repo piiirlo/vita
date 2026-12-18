@@ -20,6 +20,7 @@ import { errorText } from "../datasets/format.ts";
 import DeleteProjectDialog from "../projects/DeleteProjectDialog.tsx";
 import ActivityPanel from "../projects/ActivityPanel.tsx";
 import MembersPanel from "../projects/MembersPanel.tsx";
+import ChartColorsPanel from "../palettes/ChartColorsPanel.tsx";
 import NameDialog from "../projects/NameDialog.tsx";
 import { projectHome, projectPath } from "../projects/paths.ts";
 import { useProject } from "../projects/projectContext.ts";
@@ -124,7 +125,7 @@ export default function ProjectPage() {
       </header>
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
-      {!data && !error && <GrowLoader label="Loading the project…" className="max-w-xl" />}
+      {!data && !error && <GrowLoader label="Loading the project…" />}
       {data && hasData && draft && canEdit && (
         <p className="setup-resume" role="note">
           The setup isn't finished.
@@ -224,6 +225,7 @@ export default function ProjectPage() {
         </>
       )}
 
+      {canEdit && <ChartColorsPanel projectId={ctx.id} />}
       {isOwner && <MembersPanel projectId={ctx.id} />}
       {isOwner && <ActivityPanel projectId={ctx.id} />}
 

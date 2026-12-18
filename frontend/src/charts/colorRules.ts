@@ -5,6 +5,7 @@
  * Color is never the only signal: a colored value always shows its label with a marker
  * (▲ above, ▼ below), and table cells get the marker too. */
 import type { VizType } from "../api.ts";
+import { fixedColor, type ResolvedPalette } from "./palette.ts";
 import type { ChartState, DisplayOptions } from "./model.ts";
 
 export type RuleTone = "success" | "danger" | "warning";
@@ -114,15 +115,19 @@ export function seriesColorIndex(display: DisplayOptions, name: string): number 
   return display.series_colors?.[name] ?? null;
 }
 
-/** The color of a series / slice: the user's pick, else its palette slot (charts/palette.ts
+/** The color of a series / slice: a fixed color for its value (the palette's / dashboard's,
+ * Part 20 round 2), else the user's pick, else its palette slot (charts/palette.ts
  * assignSlots: the color follows the value); slot -1 = folded into the gray "Other". */
 export function pickSeriesColor(
   display: DisplayOptions,
   name: string,
   slot: number,
   palette: string[],
-  other?: string,
+  resolved?: ResolvedPalette,
 ): string | undefined {
+  const fixed = fixedColor(resolved, name);
+  if (fixed) return fixed;
+  const other = resolved?.other;
   const picked = seriesColorIndex(display, name);
   if (picked && palette[picked - 1]) return palette[picked - 1];
   if (slot < 0) return other ?? palette[palette.length - 1];

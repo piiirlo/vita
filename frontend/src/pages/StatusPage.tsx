@@ -53,7 +53,7 @@ export default function StatusPage() {
       />
 
       <section className="card">
-        {state.kind === "loading" && <GrowLoader label="Checking…" />}
+        {state.kind === "loading" && <GrowLoader place="tile" label="Checking…" />}
 
         {state.kind === "unreachable" && (
           <>

@@ -137,7 +137,7 @@ export default function BrowsePage() {
           {diagramSchema && connection?.data && (
             <Suspense
               fallback={
-                <GrowLoader label="Loading the diagram" className="diagram diagram-loading" />
+                <GrowLoader place="tile" label="Loading the diagram" className="diagram" />
               }
             >
               <SchemaDiagram connectionId={id} dbType={connection.data.db_type} schema={diagramSchema} />

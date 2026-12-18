@@ -254,7 +254,21 @@
 .grow-loader {
   display: flex;
   align-items: center;
-  gap: 24px;
+}
+/* Where it sits (page / tile / inline): styles/vita.css, in the base layer, so a call site's
+   own size (.diagram, .map-skeleton) wins. */
+/* Shown only after 200ms (LOADER_DELAY_MS), so fast loads never flash it; the space is held
+   from the start, so nothing moves. With reduced motion it appears at once after the wait. */
+.grow-wait {
+  animation: grow-appear 0.25s var(--ease-std) 0.2s both;
+}
+@keyframes grow-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .grow-bars {
   display: flex;
@@ -309,37 +323,38 @@
   min-width: 0;
 }
 .grow-title {
-  font: 500 18px/1.3 var(--font-display);
-  color: var(--text);
+  font: 400 14px/1.4 var(--font-ui);
+  color: var(--text-muted);
 }
 .grow-detail {
-  font-size: 14px;
-  color: var(--text-2);
+  font-size: 13px;
+  color: var(--text-muted);
 }
-/* Small: tiles, buttons, inline rows (the same shape at 16px). */
-.grow-sm {
+/* Tile and inline: the same shape at 16px. Inline: the label beside the bars. */
+.grow-inline {
   gap: 10px;
 }
-.grow-sm .grow-bars {
+.grow-tile .grow-bars,
+.grow-inline .grow-bars {
   gap: 2px;
   height: 16px;
 }
-.grow-sm .grow-bars > span {
+.grow-tile .grow-bars > span,
+.grow-inline .grow-bars > span {
   width: 4px;
   border-radius: 2px;
 }
-.grow-sm .grow-s1 {
+.grow-tile .grow-s1,
+.grow-inline .grow-s1 {
   --h: 5px;
 }
-.grow-sm .grow-s2 {
+.grow-tile .grow-s2,
+.grow-inline .grow-s2 {
   --h: 10px;
 }
-.grow-sm .grow-s3 {
+.grow-tile .grow-s3,
+.grow-inline .grow-s3 {
   --h: 16px;
-}
-.grow-sm .grow-title {
-  font: 400 14px/1.4 var(--font-ui);
-  color: var(--text-muted);
 }
 
 /* Empty states: the bars standing still, in the quiet bar color. */

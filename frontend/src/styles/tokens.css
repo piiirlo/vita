@@ -10,7 +10,8 @@
  */
 
 /* Light */
-:root {
+/* [data-theme="light"]: a light island inside the dark theme (the palette editor's preview). */
+:root, [data-theme="light"] {
   color-scheme: light;
 
   /* surfaces */

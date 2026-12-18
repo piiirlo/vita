@@ -44,7 +44,7 @@ export default function SharedDashboardPage() {
         <VitaWordmark className="shared-brand" />
         <span className="muted">Shared dashboard · read-only</span>
       </header>
-      {state.status === "loading" && <GrowLoader label="Loading the dashboard" className="page-pad max-w-xl" />}
+      {state.status === "loading" && <GrowLoader label="Loading the dashboard" />}
       {state.status === "login" && (
         <div className="shared-message">
           <LogIn size={28} aria-hidden />
@@ -61,7 +61,7 @@ export default function SharedDashboardPage() {
         </div>
       )}
       {state.status === "open" && (
-        <Suspense fallback={<GrowLoader label="Loading the dashboard" className="page-pad max-w-xl" />}>
+        <Suspense fallback={<GrowLoader label="Loading the dashboard" />}>
           <DashboardPage sharedId={state.bundle.dashboard.id} />
         </Suspense>
       )}

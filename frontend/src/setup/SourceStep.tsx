@@ -93,7 +93,7 @@ function DatabaseSource({ draft, onChange }: Props) {
   }, [draft.connectionId, saved, onChange]);
 
   if (draft.connectionId !== null) {
-    if (!saved) return <GrowLoader label="Loading the connection…" className="mt-5 max-w-md" />;
+    if (!saved) return <GrowLoader place="tile" label="Loading the connection…" className="setup-loading" />;
     return (
       <Connected
         title="Connected"
@@ -225,7 +225,7 @@ function FileSource({ draft, onChange }: Props) {
   }
   return (
     <div className="setup-upload">
-      <Suspense fallback={<GrowLoader label="Loading…" />}>
+      <Suspense fallback={<GrowLoader place="tile" label="Loading…" className="setup-loading" />}>
         <UploadPage
           embedded
           onCreated={(datasetId) => {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PaletteContext } from "../charts/PaletteContext.ts";
+import { useEditorPalette } from "../palettes/useEditorPalette.ts";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   getCurrentProject,
@@ -98,6 +100,8 @@ export default function ChartEditorPage() {
   const [chart, setChart] = useState<SavedChart | null>(null);
   const [name, setName] = useState("");
   const [savedSnapshot, setSavedSnapshot] = useState("");
+  const paletteDashboard = Number(search.get("dashboard") ?? search.get("target")) || null;
+  const palette = useEditorPalette(dataset?.project_id ?? chart?.project_id ?? getCurrentProject(), paletteDashboard);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [results, setResults] = useState<Results>({ status: "idle" });
   const [tab, setTab] = useState<Tab>("chart");
@@ -411,7 +415,7 @@ export default function ChartEditorPage() {
       </div>
     );
   }
-  if (!state || !dataset || !datasets) return <GrowLoader label="Loading the chart" className="page-pad" />;
+  if (!state || !dataset || !datasets) return <GrowLoader label="Loading the chart" />;
 
   const shown = results.status === "done" ? results : results.status === "loading" ? results.previous : null;
   const runState: RunState | undefined =
@@ -427,6 +431,7 @@ export default function ChartEditorPage() {
   const typeLabel = vizLabel(state.vizType);
 
   return (
+    <PaletteContext.Provider value={palette}>
     <div className="chart-editor">
       <aside className="chart-editor-side">
         {/* Data: what to query (debounced auto-update). Customize: the look, redrawn from the
@@ -554,7 +559,8 @@ export default function ChartEditorPage() {
               </div>
             )}
             {results.status === "loading" && (
-              <GrowLoader size="sm" label="Updating…" className="chart-loading" />
+              // Over an earlier result: a small badge; nothing drawn yet: centered in the chart.
+              shown ? <GrowLoader place="inline" label="Updating…" className="chart-loading" /> : <GrowLoader place="tile" label="Loading the chart" />
             )}
             {shown && results.status !== "error" && state.display.title?.trim() && (
               <h2 className="chart-preview-title">{state.display.title.trim()}</h2>
@@ -568,6 +574,7 @@ export default function ChartEditorPage() {
                 total={shown.total}
                 showHints
                 dataset={dataset}
+                chartId={chart?.id ?? null}
                 onMakeHorizontal={() => patchDisplay({ horizontal: true })}
                 onShowAllTime={() => {
                   const time = state.query.time;
@@ -661,5 +668,6 @@ export default function ChartEditorPage() {
         </UnsavedChangesDialog>
       )}
     </div>
+    </PaletteContext.Provider>
   );
 }

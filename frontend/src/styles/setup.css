@@ -477,3 +477,8 @@ button.explore-table:active:not(:disabled) {
     padding: 20px;
   }
 }
+
+/* A step's own loads: centered in the step, with room so the card doesn't jump. */
+.setup-loading {
+  min-height: 240px;
+}

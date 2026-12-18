@@ -203,7 +203,7 @@ export default function ReportsPage() {
                       {s.last_run ? (
                         <>
                           {s.last_run.status === "queued" || s.last_run.status === "running" ? (
-                            <GrowLoader size="sm" label={RUN_LABELS[s.last_run.status]} />
+                            <GrowLoader place="inline" label={RUN_LABELS[s.last_run.status]} />
                           ) : (
                             <span className={s.last_run.status === "failed" ? "schedule-failed" : undefined}>
                               {s.last_run.status === "failed" ? "Error: " : ""}
@@ -231,7 +231,7 @@ export default function ReportsPage() {
                           {!s.stopped_reason && (
                             <Button size="sm" variant="ghost" disabled={busy === s.id} onClick={() => void sendNow(s)}>
                               {busy === s.id ? (
-                                <GrowLoader size="sm" label="Queuing…" showLabel={false} />
+                                <GrowLoader place="inline" label="Queuing…" showLabel={false} />
                               ) : (
                                 <Send size={15} aria-hidden />
                               )}{" "}
@@ -327,7 +327,7 @@ function RunHistory({ runs }: { runs: ScheduleRun[] | null }) {
             </td>
             <td className={r.status === "failed" ? "schedule-failed" : undefined}>
               {r.status === "queued" || r.status === "running" ? (
-                <GrowLoader size="sm" label={RUN_LABELS[r.status]} />
+                <GrowLoader place="inline" label={RUN_LABELS[r.status]} />
               ) : (
                 <>
                   {r.status === "failed" ? "Error: " : ""}

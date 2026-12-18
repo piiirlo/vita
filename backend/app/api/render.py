@@ -32,11 +32,13 @@ from app.api.shares import _bare
 from app.charts.dashboard_filters import MAX_COLUMN_VALUES
 from app.db import get_db
 from app.models import Chart, Dashboard, RenderToken, User
+from app.palettes.resolve import for_dashboard, for_project
 from app.permissions import RANK, role_in
 from app.schedules.render import internal_key_ok, open_token, session_for
 from app.schemas.charts import ChartDataOut, ChartDataRequest, ChartOut
 from app.schemas.dashboards import DashboardOut
 from app.schemas.datasets import ColumnValuesOut, DatasetOut, TimeExtentOut
+from app.schemas.palettes import EffectivePalette
 
 DbSession = Annotated[Session, Depends(get_db)]
 
@@ -61,6 +63,8 @@ class RenderOut(BaseModel):
     charts: list[ChartOut]
     datasets: list[DatasetOut]
     dashboard: DashboardOut | None
+    # The colors to draw with: the dashboard's (with its value colors), else the project's.
+    palette: EffectivePalette
 
 
 def _owner_can_edit(db: Session, row: RenderToken) -> bool:
@@ -107,6 +111,7 @@ def open_render(token: str, db: DbSession) -> RenderOut:
         charts=[chart_out(c) for c in charts],
         datasets=datasets,
         dashboard=dashboard_out(db, get_dashboard_or_404(db, dashboard.id)) if dashboard else None,
+        palette=for_dashboard(db, dashboard) if dashboard else for_project(db, row.project_id),
     )
 
 

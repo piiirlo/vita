@@ -1,6 +1,7 @@
 /** Dashboards, their filters, and a column's values for a values filter: /api/dashboards (types mirror backend/app/schemas). */
 
 import type { FilterScalar, RangeKind, VizType } from "./charts.ts";
+import type { EffectivePalette } from "../charts/palette.ts";
 import { getShareToken, inProject, json, request, sharedDashboard, sharedPath, withProject } from "./http.ts";
 
 
@@ -94,6 +95,11 @@ export type Dashboard = Omit<DashboardListItem, "chart_count"> & {
   filters: DashboardFilterDef[];
   /** Clicking a chart element filters the other charts. */
   cross_filtering: boolean;
+  /** The dashboard's own palette (null = the project's) and fixed value colors (Part 20). */
+  palette_id?: number | null;
+  value_colors?: Record<string, string>;
+  /** The colors its charts are drawn with. */
+  palette?: EffectivePalette | null;
 };
 
 export type DashboardInput = {
@@ -105,6 +111,10 @@ export type DashboardInput = {
   /** Left out: the saved filters are kept. */
   filters?: DashboardFilterDef[];
   cross_filtering?: boolean;
+  /** Left out: unchanged. null: the project's palette. */
+  palette_id?: number | null;
+  /** Left out: unchanged. */
+  value_colors?: Record<string, string>;
 };
 
 export function listDashboards(q?: string) {

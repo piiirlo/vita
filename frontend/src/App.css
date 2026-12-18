@@ -687,7 +687,8 @@ button.small.icon {
 .inline-label select,
 .sqllab-toolbar select,
 .side-source select,
-.members-panel select {
+.members-panel select,
+.chart-colors-panel select {
   font: inherit;
   font-size: 14px;
   height: 40px;
@@ -703,7 +704,8 @@ button.small.icon {
 .inline-label select:hover,
 .sqllab-toolbar select:hover,
 .side-source select:hover,
-.members-panel select:hover {
+.members-panel select:hover,
+.chart-colors-panel select:hover {
   border-color: var(--border-hover);
 }
 
@@ -2687,10 +2689,6 @@ button[aria-pressed="true"] {
 }
 
 /* The dashboard loading: the Grow loader where the first tiles will be. */
-.dash-loading {
-  padding-top: 64px;
-}
-
 .dash-description {
   margin: -8px 0 18px;
 }
@@ -3932,9 +3930,6 @@ button.tile-menu-item {
   margin-top: 12px;
 }
 
-.diagram-loading {
-  padding: 40px;
-}
 
 @media (max-width: 900px) {
   .diagram-body {
@@ -4385,9 +4380,7 @@ button.tile-menu-item {
 
 /* world map placeholder while the shapes load */
 .map-skeleton {
-  flex: 1;
   min-height: 160px;
-  justify-content: center;
 }
 
 /* pivot: incomplete periods (dashed underline + italic, not color alone) */

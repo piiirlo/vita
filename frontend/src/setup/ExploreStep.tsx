@@ -66,7 +66,7 @@ export default function ExploreStep({ draft, onChange, onDiagram }: Props) {
   }, [isFile, draft.connectionId, draft.uploadDatasetId, draft.schema]);
 
   if (error) return <ErrorAlert>{error}</ErrorAlert>;
-  if (!diagram) return <GrowLoader label="Reading the tables…" className="max-w-xl" />;
+  if (!diagram) return <GrowLoader place="tile" label="Reading the tables…" className="setup-loading" />;
 
   const table = diagram.tables.find((t) => t.name === draft.table) ?? diagram.tables[0];
   const setMark = (column: string, patch: Partial<{ time: boolean; group: boolean }>) => {

@@ -11,6 +11,7 @@ const NOUNS: Record<ActivityEntry["object_type"], string> = {
   dashboard: "dashboard",
   share: "link",
   schedule: "schedule",
+  palette: "palette",
 };
 
 const VERBS: Record<ActivityEntry["action"], string> = {

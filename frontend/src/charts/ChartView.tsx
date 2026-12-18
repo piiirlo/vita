@@ -10,7 +10,8 @@ import { changeRatio, hasTimeAxis, metricFormatter, type Coverage } from "./disp
 import { kpiStyle, lollipopBars } from "./kpi.ts";
 import EChart, { type EChartClick } from "./EChart.tsx";
 import { crossSelection, timeSelection, type OnCrossSelect } from "./crossSelect.ts";
-import { chartPalette } from "./echartsTheme.ts";
+import { usePaletteOverride } from "./PaletteContext.ts";
+import { CARTESIAN_VIZ, colorScopeFor, resolveEffective, type EffectivePalette } from "./palette.ts";
 import EmptyRange from "./EmptyRange.tsx";
 import { hasTimeRange } from "./emptyRange.ts";
 import { useTimeExtent } from "./extentCache.ts";
@@ -28,7 +29,7 @@ import GrowLoader from "../components/GrowLoader.tsx";
 const WorldMapView = lazy(() => import("./geo/WorldMapView.tsx"));
 
 /** Bar-like charts with a category or time x axis. */
-const CARTESIAN = new Set(["bar", "line", "area", "combo"]);
+const CARTESIAN = CARTESIAN_VIZ;
 
 /** How long the size must stay still before labels are laid out again. */
 const RESIZE_SETTLE_MS = 150;
@@ -51,6 +52,8 @@ type Props = {
   /** Cross-filtering (dashboards): a bar, slice, box, country, table row or pivot cell was
    * clicked. Only charts grouped by plain columns offer it. */
   onSelect?: OnCrossSelect;
+  /** The saved chart's id: its colors are remembered per chart (colorScopeFor). */
+  chartId?: number | null;
 };
 
 /** Width of an element (0 until measured, e.g. in tests). Changes are applied once the size
@@ -78,12 +81,15 @@ function useWidth(): [RefObject<HTMLDivElement | null>, number] {
 }
 
 /** Real colors for the canvas, re-read when the theme changes. */
-function useDrawColors(): Pick<DrawContext, "colors" | "labelColor" | "tokens" | "palette"> {
+function useDrawColors(effective: EffectivePalette | null): Pick<DrawContext, "colors" | "labelColor" | "tokens" | "palette"> {
   const { resolved } = useTheme();
   return useMemo(
-    () => ({
-      palette: chartPalette(),
-      colors: chartPalette().categorical,
+    () => {
+      // The Vita tokens, or the dashboard's / project's palette (PaletteContext).
+      const palette = resolveEffective(effective, resolved, cssVar);
+      return {
+      palette,
+      colors: palette.categorical,
       labelColor: cssVar("--text-muted"),
       tokens: Object.fromEntries(
         (
@@ -103,9 +109,9 @@ function useDrawColors(): Pick<DrawContext, "colors" | "labelColor" | "tokens" |
           ] as [DrawToken, string][]
         ).map(([k, v]) => [k, cssVar(v)]),
       ),
-    }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the tokens change with the theme
-    [resolved],
+      };
+    },
+    [resolved, effective],
   );
 }
 
@@ -121,12 +127,20 @@ export default function ChartView({
   onMakeHorizontal,
   showHints = false,
   onSelect,
+  chartId = null,
 }: Props) {
   const { vizType, query } = state;
   const [boxRef, width] = useWidth();
-  const themeColors = useDrawColors();
-  // Colors follow values inside a scope: the dataset and what makes the series (charts/palette.ts).
-  const colorScope = `${dataset?.id ?? query.dataset_id}|${query.series ?? (CARTESIAN.has(vizType) ? "metrics" : (query.dimensions[0] ?? "metrics"))}`;
+  const themeColors = useDrawColors(usePaletteOverride());
+  // Colors follow values inside one chart's scope (charts/palette.ts colorScopeFor).
+  const colorScope = colorScopeFor({
+    paletteKey: themeColors.palette?.key,
+    chartId,
+    datasetId: dataset?.id ?? query.dataset_id,
+    vizType,
+    series: query.series,
+    dimensions: query.dimensions,
+  });
   const drawColors = useMemo(() => ({ ...themeColors, colorScope }), [themeColors, colorScope]);
   // Incomplete first / last periods need to know where the data is.
   const timeColumn = query.time?.column ?? null;
@@ -209,7 +223,7 @@ export default function ChartView({
     body = <HistogramView state={state} result={result} dataset={dataset} drawColors={drawColors} />;
   } else if (vizType === "world_map") {
     body = (
-      <Suspense fallback={<GrowLoader size="sm" label="Loading the map" className="map-skeleton" />}>
+      <Suspense fallback={<GrowLoader place="tile" label="Loading the map" className="map-skeleton" />}>
         <WorldMapView state={state} result={result} dataset={dataset} drawColors={drawColors} showHints={showHints} onSelect={onSelect} />
       </Suspense>
     );

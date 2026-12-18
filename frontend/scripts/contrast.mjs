@@ -12,7 +12,10 @@ function block(selector) {
   const vars = {};
   let from = 0;
   for (;;) {
-    const start = css.indexOf("\n" + selector + " {", from);
+    // ":root" may also name the light island: ':root, [data-theme="light"] {'.
+    const plain = css.indexOf("\n" + selector + " {", from);
+    const island = selector === ":root" ? css.indexOf('\n:root, [data-theme="light"] {', from) : -1;
+    const start = [plain, island].filter((i) => i >= 0).sort((a, b) => a - b)[0] ?? -1;
     if (start < 0) break;
     const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("\n}", start));
     for (const m of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) vars[m[1]] = m[2].trim();

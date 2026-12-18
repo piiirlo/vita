@@ -29,6 +29,10 @@ class Project(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The unfinished setup wizard (step, choices; never passwords), to resume. NULL = none.
     setup_draft: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # The project's chart colors (Part 20 round 2). NULL = the built-in Vita palette.
+    palette_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chart_palettes.id", ondelete="SET NULL", use_alter=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -314,6 +318,12 @@ class Dashboard(Base):
     filters: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, server_default="[]")
     # Clicking a chart element filters the other charts (Part 15).
     cross_filtering: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Chart colors (Part 20 round 2): a palette instead of the project's (NULL = the project's)
+    # and fixed colors for values ({"Casablanca": "#1f4e9c"}, matched case-insensitively).
+    palette_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chart_palettes.id", ondelete="SET NULL"), nullable=True
+    )
+    value_colors: Mapped[dict[str, str]] = mapped_column(JSON, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -615,3 +625,31 @@ class RenderToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ChartPalette(Base):
+    """A client's chart colors (Part 20 round 2): 2-12 colors in order, their dark-mode
+    versions (generated, editable) and fixed colors for values. It belongs to a project;
+    `is_shared` (admins) lets every project use it. The built-in Vita palette is not a row."""
+
+    __tablename__ = "chart_palettes"
+    __table_args__ = (
+        UniqueConstraint("project_id", "name", name="uq_chart_palettes_project_name"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    colors: Mapped[list[str]] = mapped_column(JSON)
+    dark_colors: Mapped[list[str]] = mapped_column(JSON)
+    value_colors: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    is_shared: Mapped[bool] = mapped_column(default=False, server_default="false")
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

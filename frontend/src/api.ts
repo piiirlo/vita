@@ -8,6 +8,7 @@ export * from "./api/connections.ts";
 export * from "./api/dashboards.ts";
 export * from "./api/datasets.ts";
 export * from "./api/health.ts";
+export * from "./api/palettes.ts";
 export * from "./api/projects.ts";
 export * from "./api/queries.ts";
 export * from "./api/schedules.ts";

@@ -5,9 +5,9 @@ import { incompleteBuckets, metricFormatter, type Coverage } from "./display.ts"
 import { isGrain, isTimePart, PART_DOMAIN, splitDim } from "./dimensions.ts";
 import { formatNumber, toNumber } from "./format.ts";
 import { columnLabel, dimensionLabel, metricLabel, metricName, type ChartState } from "./model.ts";
-import { seriesLabel, toneColors, type DrawContext } from "./options.ts";
+import { paletteSize, seriesLabel, toneColors, type DrawContext } from "./options.ts";
 import { colorRules, ruleFor, ruleMarker, ruledItem } from "./colorRules.ts";
-import { assignSlots } from "./palette.ts";
+import { assignSlots, fixedColor } from "./palette.ts";
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const columnIndex = (result: ChartDataResult, name: string) => result.columns.findIndex((c) => c.name === name);
@@ -213,7 +213,7 @@ export function scatterOption(state: ChartState, result: ChartDataResult, datase
   const showLegend = Boolean(series) && (state.display.legend ?? "top") !== "none";
   // Each group keeps its color when others are filtered away (the color follows the value);
   // "Other" is the gray.
-  const groupSlots = assignSlots(ctx.colorScope, groups.filter((g) => g !== "Other"));
+  const groupSlots = assignSlots(ctx.colorScope, groups.filter((g) => g !== "Other"), paletteSize(ctx));
   let at = 0;
   const slotOfGroup = groups.map((g) => (g === "Other" ? -1 : (groupSlots[at++] ?? -1)));
   // Conditional colors on the y value (with ▲ / ▼ and the value as the point's label).
@@ -223,7 +223,8 @@ export function scatterOption(state: ChartState, result: ChartDataResult, datase
     const other = group === "Other";
     const picked = state.display.series_colors?.[group];
     const slot = slotOfGroup[i] ?? -1;
-    const color = palette.length ? (other ? ctx.palette?.other : picked ? palette[picked - 1] : slot < 0 ? ctx.palette?.other : palette[slot]) : undefined;
+    const fixed = other ? undefined : fixedColor(ctx.palette, group);
+    const color = fixed ?? (palette.length ? (other ? ctx.palette?.other : picked ? palette[picked - 1] : slot < 0 ? ctx.palette?.other : palette[slot]) : undefined);
     return {
       type: "scatter",
       name: group || (ym ? metricLabel(ym, dataset) : ""),

@@ -3,10 +3,11 @@
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.dashboard_grid import GRID_COLUMNS
 from app.schemas.charts import MAX_CACHE_TTL, DashboardFilterKind, FilterSelection, VizType
+from app.schemas.palettes import EffectivePalette, value_colors_of
 
 MAX_TILE_HEIGHT = 200
 MAX_TILES = 100
@@ -112,6 +113,14 @@ class DashboardIn(BaseModel):
     filters: list[DashboardFilterDef] | None = Field(default=None, max_length=MAX_FILTERS)
     # Clicking a bar, slice, row... filters the other charts. None = unchanged.
     cross_filtering: bool | None = None
+    # Chart colors (Part 20 round 2). Left out = unchanged; palette_id null = the project's.
+    palette_id: int | None = None
+    value_colors: dict[str, str] | None = None
+
+    @field_validator("value_colors")
+    @classmethod
+    def _values(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        return None if v is None else value_colors_of(v)
 
     @model_validator(mode="after")
     def _check_layout(self) -> Self:
@@ -151,6 +160,11 @@ class DashboardOut(BaseModel):
     cache_ttl: int | None
     filters: list[DashboardFilterDef]
     cross_filtering: bool
+    # The dashboard's own palette (None = the project's) and fixed value colors.
+    palette_id: int | None = None
+    value_colors: dict[str, str] = Field(default_factory=dict)
+    # The colors its charts are drawn with (Part 20 round 2).
+    palette: EffectivePalette | None = None
     # Basic info of every chart in the layout, keyed by chart id (JSON keys are strings).
     charts: dict[int, DashboardChartInfo]
     created_at: datetime

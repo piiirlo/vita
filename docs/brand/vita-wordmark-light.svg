@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 90" width="296" height="90" role="img" aria-label="Vita">
+  <title>Vita</title>
+  <g fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 12 L45 78 L70 12" stroke="#1d1e21"/>
+    <path d="M95 62 L95 78" stroke="#f0997b"/>
+    <path d="M112 44 L112 78" stroke="#d85a30"/>
+    <path d="M129 12 L129 78" stroke="#993c1d"/>
+    <path d="M150 12 L200 12 M175 12 L175 78" stroke="#1d1e21"/>
+    <path d="M222 78 L249 12 L276 78" stroke="#1d1e21"/>
+  </g>
+  <circle cx="249" cy="61" r="6.5" fill="#d85a30"/>
+</svg>

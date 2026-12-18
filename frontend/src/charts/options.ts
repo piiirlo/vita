@@ -5,7 +5,7 @@ import type { ChartDataResult, Dataset, MetricRef } from "../api.ts";
 import { hasTimeAxis, incompleteBuckets, metricFormatter, planLabels, type Coverage, type LabelPlan } from "./display.ts";
 import { bucketGrain, categoryLabel, toNumber } from "./format.ts";
 import { isTimePart, splitDim } from "./dimensions.ts";
-import { assignSlots, foldSeries, type ResolvedPalette } from "./palette.ts";
+import { assignSlots, CATEGORICAL_MAX, foldSeries, type ResolvedPalette } from "./palette.ts";
 import { colorRules, pickSeriesColor, ruleFor, ruleMarker, ruledItem, rulesApply, type ToneColors } from "./colorRules.ts";
 import { dimensionLabel, metricLabel, metricName, type ChartState, type ComboSeries, type DisplayOptions } from "./model.ts";
 
@@ -113,6 +113,12 @@ function compareLabels(a: unknown, b: unknown): number {
 }
 
 /** Series order: as the data came (default), biggest total first, or by name. */
+/** How many series get their own color (the Vita palette: 8; a client palette: its colors
+ * and their tints / shades, up to 12). */
+export function paletteSize(ctx: DrawContext): number {
+  return ctx.palette?.categorical.length ?? CATEGORICAL_MAX;
+}
+
 /** Whether a metric's values add up (sum / count), so folded series can be summed. */
 function additive(metric: MetricRef | undefined): boolean {
   if (metric === undefined) return false;
@@ -252,7 +258,7 @@ export function cartesianLayout(state: ChartState, result: ChartDataResult, data
     pivoted = sortCategories(pivoted, "label", query.metrics[0], (v) => dimensionLabel(v, xColumn, dataset));
   }
   // Over 8 series the smallest fold into a gray "Other" (summed when the metric adds up).
-  const folded = foldSeries(sortSeries(pivoted.series, display.series_sort), additive(query.metrics[0]));
+  const folded = foldSeries(sortSeries(pivoted.series, display.series_sort), additive(query.metrics[0]), paletteSize(ctx));
   const ordered = folded.series;
   const partial = timeAxis ? incompleteBuckets(pivoted.categories, bucketGrain(grain), ctx.coverage ?? {}) : new Set<number>();
 
@@ -312,9 +318,9 @@ export function cartesianLayout(state: ChartState, result: ChartDataResult, data
   const single = !several && display.color ? ctx.colors?.[display.color - 1] : undefined;
   // A series' own color (picked in Customize), else its slot: the color follows the value
   // (one series = clay, the first slot); folded series are the gray "Other".
-  const slots = assignSlots(ctx.colorScope, ordered.filter((s) => !s.other).map((s) => s.name));
+  const slots = assignSlots(ctx.colorScope, ordered.filter((s) => !s.other).map((s) => s.name), paletteSize(ctx));
   const colorOf = (i: number): string | undefined =>
-    single ?? (ordered[i]!.other ? ctx.palette?.other : pickSeriesColor(display, ordered[i]!.name, slots[i] ?? -1, palette, ctx.palette?.other));
+    single ?? (ordered[i]!.other ? ctx.palette?.other : pickSeriesColor(display, ordered[i]!.name, slots[i] ?? -1, palette, ctx.palette));
   // Conditional colors on single values (not on 100% shares: they'd compare percentages).
   const rules = rulesApply(vizType) && !percent ? colorRules(display) : [];
   const tones = toneColors(ctx);
@@ -603,7 +609,7 @@ export function pieOption(
   const slices = pieSlices(state, result, dataset);
   const palette = ctx.colors?.filter(Boolean) ?? [];
   // Slices keep their color when others are filtered away (the color follows the value).
-  const named = assignSlots(ctx.colorScope, slices.filter((s) => !s.other).map((s) => s.original));
+  const named = assignSlots(ctx.colorScope, slices.filter((s) => !s.other).map((s) => s.original), paletteSize(ctx));
   let at = 0;
   const sliceSlots = slices.map((s) => (s.other ? -1 : (named[at++] ?? -1)));
   const rules = metric && rulesApply(state.vizType) ? colorRules(display) : [];
@@ -665,7 +671,7 @@ export function pieOption(
         emphasis: { scaleSize: 6 },
         data: slices.map((s, i) => {
           // "Other" in the quiet stone color; slices in their own color or palette order.
-          let color = palette.length ? (s.other ? ctx.palette?.other : pickSeriesColor(display, s.original, sliceSlots[i] ?? -1, palette, ctx.palette?.other)) : undefined;
+          let color = palette.length ? (s.other ? ctx.palette?.other : pickSeriesColor(display, s.original, sliceSlots[i] ?? -1, palette, ctx.palette)) : undefined;
           const rule = rules.length ? ruleFor(s.value, metricName(metric!), rules) : null;
           if (rule) color = toneColors(ctx)[rule.tone] ?? color;
           return {
